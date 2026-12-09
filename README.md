@@ -16,7 +16,8 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   subjudul, daftar, daftar centang, kutipan, undo/redo)
 - Jenis & ukuran huruf di toolbar bawah (tombol Aa dan ukuran), bisa dicampur dalam satu catatan:
   6 huruf (Klasik, Modern, Tangan rapi, Tulisan tangan, Imut, Mesin ketik) × 4 ukuran. Teks tetap di garis kertas
-- Bar atas halaman nulis: "Menyimpan…" / "Tersimpan" di sebelah tombol kembali, lalu bahasa dan tombol tempat sampah buat hapus catatan
+- Bar atas halaman nulis: nama buku yang lagi dibuka (ketuk buat pindah buku, tanggalnya tetap) dengan
+  "Menyimpan…" / "Tersimpan" di bawahnya, di sebelah tombol kembali; lalu bahasa dan tombol tempat sampah
 - Toolbar satu baris yang bisa digeser; panah oranye di pinggir nunjukin masih ada tombol (bisa diketuk), dan
   3 kali pertama dibuka toolbar-nya geser sendiri sebentar. Baris pilihan huruf/ukuran dan kategori stiker
   juga punya panah yang sama
@@ -39,7 +40,7 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   Ikut masuk file cadangan
 - Cuaca & lokasi: catatan **hari ini** otomatis dapat cuaca + nama tempat begitu mulai ditulis (bisa dimatikan
   di Atur → Catatan). Tombol awan di toolbar buat ambil ulang ("Pakai lokasi sekarang"), ganti nama tempat,
-  pilih cuaca/suhu sendiri, atau hapus. Untuk tanggal lain cuacanya cuaca hari itu (Open-Meteo, arsip untuk
+  pilih cuaca/suhu sendiri, atau hapus. Ikon cuaca + suhu tampil besar di sebelah tanggal, nama tempat di bawahnya. Untuk tanggal lain cuacanya cuaca hari itu (Open-Meteo, arsip untuk
   yang lama). Gratis tanpa API key: Open-Meteo (cuaca) + BigDataCloud (nama tempat). Yang dikirim ke sana cuma
   koordinat yang dibulatkan (±1 km); yang disimpan cuma nama tempat + koordinat ±1 km. Tampil juga di kartu Kenangan
 - Latar kertas: 18 pilihan + foto sendiri, untuk satu catatan atau seluruh buku. Termasuk 8 tema gambar
@@ -75,7 +76,7 @@ npm run dev
 
 Buka http://localhost:5180 (port-nya sengaja tetap, karena Google cuma menerima alamat yang didaftarkan).
 
-`npm test` menjalankan tes sinkron (dua "HP" + Drive palsu), tes tanggal/streak, dan tes sampul.
+`npm test` menjalankan tes sinkron (dua "HP" + Drive palsu), tes helper login (Google palsu), tes cuaca, tes tanggal/streak, dan tes sampul.
 
 ## Setel login Google (sekali aja)
 
@@ -84,16 +85,17 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
 1. Buka https://console.cloud.google.com, bikin project baru (misal "My Inner Space").
 2. **APIs & Services → Library** → cari **Google Drive API** → Enable.
 3. **Google Auth Platform → Branding**: isi nama aplikasi ("My Inner Space") dan email kamu.
-4. **Audience**: pilih *External*. Tambahkan email Google kamu di *Test users*
-   (atau tekan *Publish app*: scope yang dipakai tergolong non-sensitive, jadi tidak perlu review Google).
+4. **Audience**: pilih *External*, lalu tekan **Publish app** (status *In production*). Scope yang dipakai
+   tergolong non-sensitive, jadi biasanya tidak perlu review Google. Kalau dibiarkan *Testing*, cuma email di
+   *Test users* yang bisa login **dan** login otomatisnya putus tiap 7 hari.
 5. **Data Access → Add or remove scopes**: centang
    `.../auth/drive.appdata`, `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
 6. **Clients → Create client** → tipe *Web application*. Di *Authorized JavaScript origins* isi:
    - `http://localhost:5180`
-   - alamat Netlify nanti, misal `https://my-inner-space.netlify.app`
+   - `https://myinnerspace.netlify.app`
 
    *Redirect URI* tidak perlu.
-7. Salin **Client ID** (yang berakhiran `.apps.googleusercontent.com`, bukan client secret).
+7. Salin **Client ID** (yang berakhiran `.apps.googleusercontent.com`). Client ID boleh publik.
    Bikin file `.env.local` di folder ini:
 
    ```
@@ -101,24 +103,37 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
    ```
 
    lalu jalankan ulang `npm run dev`.
-8. Di Netlify: **Site configuration → Environment variables** → tambah `VITE_GOOGLE_CLIENT_ID`
-   dengan nilai yang sama, lalu deploy ulang.
+8. Di Netlify (project **myinnerspace**): **Project configuration → Environment variables**, tambah:
+   - `VITE_GOOGLE_CLIENT_ID` = Client ID tadi
+   - `GOOGLE_CLIENT_SECRET` = **Client secret** dari client yang sama. Centang *Contains secret values*.
+     Ini cuma dibaca helper login di server, nggak pernah masuk ke app. Jangan ditaruh di `.env.local`,
+     jangan di-commit, jangan dikirim lewat chat.
+
+   lalu deploy ulang (Deploys → Trigger deploy).
 
 ### Cara kerja sinkron
 
 - Semua tulisan disimpan dulu di HP (IndexedDB), jadi tetap jalan tanpa internet.
 - Selama login Google masih aktif, perubahan dikirim otomatis beberapa detik setelah berhenti mengetik.
-- Token Google di web cuma berlaku 1 jam dan tidak bisa diperpanjang diam-diam. Setelah itu chip di
-  pojok kanan atas berubah jadi **"Ketuk untuk sinkron"**: satu ketukan, jendela Google muncul
-  sebentar lalu menutup sendiri.
-- Isi Drive: `books.json` + satu file `entry_<buku>_<tanggal>.json` per catatan, di *appDataFolder*
+- Login lewat **helper** `/api/google-token` (Netlify Function, `netlify/functions/google-token.mjs`):
+  app minta *kode* ke Google, helper menukarnya pakai client secret jadi token akses (1 jam) + refresh token.
+  Refresh token **tidak disimpan di server**: dikunci (AES-256-GCM, kuncinya diturunkan dari client secret)
+  lalu disimpan di HP. Kalau token akses habis, HP kirim balik gembok itu dan dapat token baru, jadi sinkron
+  jalan terus tanpa ketuk. Logout mencabut refresh token di Google. Tanpa database.
+- Kalau helper belum disetel (misal `npm run dev` di laptop, atau `GOOGLE_CLIENT_SECRET` kosong), app pakai
+  cara lama: token cuma 1 jam, lalu chip di pojok kanan atas jadi **"Ketuk untuk sinkron"** (satu ketukan,
+  jendela Google muncul sebentar lalu menutup sendiri). Buat nyoba helper di laptop: isi
+  `VITE_AUTH_URL=https://myinnerspace.netlify.app/api/google-token` di `.env.local`.
+- Isi Drive: `books.json` + satu file `entry_<buku>_<tanggal>.json` per catatan + `media_<id>` per video, di *appDataFolder*
   (tidak kelihatan di Drive biasa; ukurannya bisa dilihat di Drive → Setelan → Kelola aplikasi).
 - Kalau dua HP mengubah catatan yang sama sebelum sempat sinkron, yang **terakhir diubah** yang dipakai.
 
 ## Deploy ke Netlify
 
-`netlify.toml` sudah ada (build `npm run build`, folder `dist`). Hubungkan repo GitHub di dashboard
-Netlify, isi env `VITE_GOOGLE_CLIENT_ID`, dan daftarkan alamat situsnya di langkah 6 di atas.
+Live di **https://myinnerspace.netlify.app** (project Netlify `myinnerspace`). `netlify.toml` sudah ada
+(build `npm run build`, folder `dist`, function di `netlify/functions`). Biar tiap push ke `main` otomatis
+deploy: dashboard Netlify → project → **Project configuration → Build & deploy → Link repository** →
+GitHub → `yosephsunarli/My-Inner-Space`, branch `main`.
 
 ## Struktur
 
@@ -127,7 +142,10 @@ src/main.js          kerangka app, router (#/, #/tulis/YYYY-MM-DD, #/cari, #/moo
 src/store.js         IndexedDB + indeks di memori
 src/sync.js          algoritma sinkron (murni, dites di tests/sync.test.mjs) + pengatur status
 src/drive.js         klien Google Drive v3 (appDataFolder, multipart/resumable upload)
-src/google.js        login Google Identity Services (token, tanpa backend)
+src/google.js        login Google Identity Services (kode + helper, atau token 1 jam kalau helper belum ada)
+src/weather.js       cuaca (Open-Meteo) + nama tempat (BigDataCloud)
+src/video.js         kartu video di editor; file videonya di IndexedDB "media"
+netlify/functions/   google-token.mjs: helper login (tukar kode, perpanjang token, cabut)
 src/editor.js        TipTap (ProseMirror)
 src/views/*.js       halaman: rak buku (+ editor sampul), kalender, catatan, cari, mood, atur
 src/cover.js         warna, motif, stiker & foto sampul buku

@@ -211,7 +211,8 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
     for (const fn of listeners) fn(api.state());
   };
 
-  async function run({ interactive = false } = {}) {
+  const canRun = () => (auth.canSync ? auth.canSync() : auth.hasToken());
+  async function run({ interactive = false, retried = false } = {}) {
     if (!auth.isConnected()) return set('local');
     if (!isOnline()) return set('offline');
     if (running) {
@@ -236,6 +237,8 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
         if (e instanceof AuthError) {
           auth.forgetToken();
           set('needs-tap');
+          // the token ran out mid-sync: if it can be renewed without a tap, go again (once)
+          if (!retried && (auth.canSync?.() ?? false)) again = true;
         } else {
           console.error('sync', e);
           set(isOnline() ? 'error' : 'offline', e);
@@ -244,7 +247,7 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
         running = null;
         if (again) {
           again = false;
-          if (auth.hasToken()) run();
+          if (canRun()) run({ retried: status === 'needs-tap' });
         }
       }
     })();
@@ -252,7 +255,7 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
   }
 
   const soon = debounce(() => {
-    if (auth.hasToken()) run();
+    if (canRun()) run();
     else if (auth.isConnected()) set('needs-tap');
   }, 2500);
 

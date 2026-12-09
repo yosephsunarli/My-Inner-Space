@@ -165,6 +165,7 @@ function renderChip(s) {
 // "Di HP ini": say what it means instead of jumping straight to settings
 function explainLocal() {
   const can = google.isConfigured();
+  if (can) google.prepare();
   const sh = openSheet({
     title: t('local.title'),
     body: `<p class="sheet-msg">${t('local.msg')}</p>
@@ -324,7 +325,7 @@ document.addEventListener('visibilitychange', () => {
     if (autoLockMs() === 0) lock();
   } else {
     if (hiddenAt && Date.now() - hiddenAt >= autoLockMs()) lock();
-    if (google.hasToken()) app.sync.soon();
+    if (google.canSync()) app.sync.soon();
   }
 });
 
@@ -398,8 +399,8 @@ async function start() {
   if (!localStorage.getItem('lembar.welcomed')) await welcome();
 
   if (google.isConnected()) {
-    google.loadGis().catch(() => {}); // preload so a tap can open Google's popup instantly
-    if (google.hasToken()) app.sync.run();
+    google.prepare(); // preload so a tap can open Google's popup instantly
+    if (google.canSync()) app.sync.run();
   }
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
