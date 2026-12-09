@@ -1,0 +1,357 @@
+// Sync logic between two "devices" and a fake Google Drive appDataFolder.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { syncOnce, entryFileName } from '../src/sync.js';
+import { createDrive } from '../src/drive.js';
+
+let clock = 1_000_000;
+const tick = () => (clock += 1000);
+
+function fakeDrive() {
+  const files = new Map();
+  let n = 0;
+  const calls = { create: 0, update: 0, remove: 0, download: 0 };
+  return {
+    files,
+    calls,
+    async list() {
+      return [...files.values()].map(({ id, name, appProperties }) => ({ id, name, appProperties }));
+    },
+    async download(id) {
+      calls.download++;
+      return JSON.parse(files.get(id).content);
+    },
+    async create(name, appProperties, data) {
+      calls.create++;
+      const id = 'f' + ++n;
+      files.set(id, { id, name, appProperties, content: JSON.stringify(data) });
+      return { id };
+    },
+    async update(id, appProperties, data) {
+      calls.update++;
+      const f = files.get(id);
+      files.set(id, { ...f, appProperties, content: JSON.stringify(data) });
+      return { id };
+    },
+    async remove(id) {
+      calls.remove++;
+      files.delete(id);
+    },
+  };
+}
+
+// In-memory version of store.js's syncAdapter plus the few writes the UI does.
+function device(name) {
+  const entries = new Map();
+  const bodies = new Map();
+  const books = new Map();
+  const autoBook = { id: `auto-${name}`, name: 'Diari Harian', auto: true, createdAt: tick(), updatedAt: clock, deleted: false };
+  books.set(autoBook.id, autoBook);
+  const d = {
+    entries,
+    bodies,
+    books,
+    autoBook,
+    allEntriesRaw: () => [...entries.values()],
+    rawEntry: (id) => entries.get(id) || null,
+    getBody: async (id) => bodies.get(id) || null,
+    async markEntrySynced(id, driveId, u) {
+      const c = entries.get(id);
+      if (!c) return;
+      entries.set(id, { ...c, driveId, syncedU: u, dirty: c.updatedAt === u ? false : c.dirty });
+    },
+    async applyRemoteEntry(p, driveId) {
+      entries.set(p.meta.id, { ...p.meta, dirty: false, deleted: false, driveId, syncedU: p.meta.updatedAt });
+      bodies.set(p.meta.id, { id: p.meta.id, ...p.body });
+    },
+    async purgeEntry(id) {
+      entries.delete(id);
+      bodies.delete(id);
+    },
+    allBooksRaw: () => [...books.values()],
+    hasEntries: (bookId) => [...entries.values()].some((e) => !e.deleted && e.bookId === bookId),
+    async applyRemoteBooks(list) {
+      for (const b of list) books.set(b.id, b);
+    },
+    async purgeBook(id) {
+      books.delete(id);
+    },
+    // UI-side helpers
+    write(bookId, date, title, text = '') {
+      const id = `${bookId}_${date}`;
+      const prev = entries.get(id);
+      entries.set(id, {
+        id, bookId, date, title, text, mood: null, tags: [], words: 0, hasImage: false,
+        createdAt: prev?.createdAt || tick(), updatedAt: tick(), dirty: true, deleted: false,
+        driveId: prev?.driveId || null, syncedU: prev?.syncedU || 0,
+      });
+      bodies.set(id, { id, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, bg: null });
+      const b = books.get(bookId);
+      if (b?.auto) books.set(bookId, { ...b, auto: false, updatedAt: tick() });
+      return id;
+    },
+    remove(id) {
+      const e = entries.get(id);
+      if (e.driveId) entries.set(id, { ...e, deleted: true, dirty: true, updatedAt: tick() });
+      else entries.delete(id);
+      bodies.delete(id);
+    },
+    live: () => [...entries.values()].filter((e) => !e.deleted),
+    liveBooks: () => [...books.values()].filter((b) => !b.deleted),
+  };
+  return d;
+}
+
+test('first device uploads books and entries', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  a.write(a.autoBook.id, '2026-12-01', 'Hari pertama', 'halo');
+  a.write(a.autoBook.id, '2026-12-02', 'Hari kedua', 'dunia');
+  const stats = await syncOnce({ drive, store: a });
+  assert.equal(stats.up, 2);
+  assert.equal(drive.files.size, 3); // books.json + 2 entries
+  assert.ok([...drive.files.values()].some((f) => f.name === 'books.json'));
+  assert.ok(a.live().every((e) => !e.dirty && e.driveId));
+  // second sync does nothing
+  const again = await syncOnce({ drive, store: a });
+  assert.deepEqual([again.up, again.down, again.books], [0, 0, 0]);
+});
+
+test('a new device downloads everything and drops its own empty default book', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  a.write(a.autoBook.id, '2026-12-01', 'Dari A', 'isi');
+  await syncOnce({ drive, store: a });
+
+  const b = device('b');
+  const stats = await syncOnce({ drive, store: b });
+  assert.equal(stats.down, 1);
+  assert.deepEqual(b.liveBooks().map((x) => x.id), [a.autoBook.id]);
+  assert.equal(b.live()[0].title, 'Dari A');
+  assert.equal(b.bodies.get(b.live()[0].id).content.content[0].content[0].text, 'isi');
+});
+
+test('edits travel both ways; newest edit wins a conflict', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = a.write(a.autoBook.id, '2026-12-03', 'v1');
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  await syncOnce({ drive, store: b });
+
+  b.write(a.autoBook.id, '2026-12-03', 'v2 dari B');
+  await syncOnce({ drive, store: b });
+  await syncOnce({ drive, store: a });
+  assert.equal(a.entries.get(id).title, 'v2 dari B');
+
+  // both edit offline; A edits later, so A wins
+  b.write(a.autoBook.id, '2026-12-03', 'v3 B');
+  a.write(a.autoBook.id, '2026-12-03', 'v3 A (lebih baru)');
+  await syncOnce({ drive, store: b }); // B uploads first
+  await syncOnce({ drive, store: a }); // A is newer than remote: uploads
+  await syncOnce({ drive, store: b }); // B gets A's
+  assert.equal(a.entries.get(id).title, 'v3 A (lebih baru)');
+  assert.equal(b.entries.get(id).title, 'v3 A (lebih baru)');
+  assert.equal([...drive.files.values()].filter((f) => f.name === entryFileName(id)).length, 1);
+});
+
+test('remote newer than a local unsynced edit replaces it', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = a.write(a.autoBook.id, '2026-12-04', 'awal');
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  await syncOnce({ drive, store: b });
+  a.write(a.autoBook.id, '2026-12-04', 'A duluan');
+  b.write(a.autoBook.id, '2026-12-04', 'B belakangan');
+  await syncOnce({ drive, store: b });
+  await syncOnce({ drive, store: a });
+  assert.equal(a.entries.get(id).title, 'B belakangan');
+  assert.equal(a.entries.get(id).dirty, false);
+});
+
+test('deletes reach the other device', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = a.write(a.autoBook.id, '2026-12-05', 'hapus aku');
+  a.write(a.autoBook.id, '2026-12-06', 'tetap');
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  await syncOnce({ drive, store: b });
+  assert.equal(b.live().length, 2);
+
+  a.remove(id);
+  const s1 = await syncOnce({ drive, store: a });
+  assert.equal(s1.delRemote, 1);
+  assert.equal(a.entries.has(id), false); // tombstone purged
+  const s2 = await syncOnce({ drive, store: b });
+  assert.equal(s2.delLocal, 1);
+  assert.deepEqual(b.live().map((e) => e.title), ['tetap']);
+});
+
+test('an entry deleted elsewhere but edited here again is kept and re-uploaded', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = a.write(a.autoBook.id, '2026-12-07', 'x');
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  await syncOnce({ drive, store: b });
+  a.remove(id);
+  await syncOnce({ drive, store: a });
+  b.write(a.autoBook.id, '2026-12-07', 'B masih nulis');
+  const s = await syncOnce({ drive, store: b });
+  assert.equal(s.up, 1);
+  await syncOnce({ drive, store: a });
+  assert.equal(a.entries.get(id).title, 'B masih nulis');
+});
+
+test('never-synced local delete is simply gone; edit during upload stays dirty', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = a.write(a.autoBook.id, '2026-12-08', 'draft');
+  a.remove(id);
+  await syncOnce({ drive, store: a });
+  assert.equal([...drive.files.values()].filter((f) => f.name.startsWith('entry_')).length, 0);
+
+  const id2 = a.write(a.autoBook.id, '2026-12-09', 'satu');
+  const realUpdate = drive.create;
+  drive.create = async (...args) => {
+    const r = await realUpdate(...args);
+    a.write(a.autoBook.id, '2026-12-09', 'diketik saat upload'); // user keeps typing
+    return r;
+  };
+  await syncOnce({ drive, store: a });
+  drive.create = realUpdate;
+  assert.equal(a.entries.get(id2).dirty, true);
+  await syncOnce({ drive, store: a });
+  assert.equal(a.entries.get(id2).dirty, false);
+  const f = [...drive.files.values()].find((x) => x.name === entryFileName(id2));
+  assert.equal(JSON.parse(f.content).meta.title, 'diketik saat upload');
+});
+
+test('duplicate remote files are collapsed to the newest', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  const id = `${a.autoBook.id}_2026-12-10`;
+  const mk = (title, u) => ({ v: 1, meta: { id, bookId: a.autoBook.id, date: '2026-12-10', title, text: '', createdAt: 1, updatedAt: u }, body: { content: null, bg: null } });
+  await drive.create(entryFileName(id), { k: 'e', id, u: '5' }, mk('lama', 5));
+  await drive.create(entryFileName(id), { k: 'e', id, u: '9' }, mk('baru', 9));
+  await syncOnce({ drive, store: a });
+  assert.equal([...drive.files.values()].filter((f) => f.name === entryFileName(id)).length, 1);
+  assert.equal(a.entries.get(id).title, 'baru');
+});
+
+test('book changes merge by updatedAt', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  a.write(a.autoBook.id, '2026-12-11', 'isi');
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  await syncOnce({ drive, store: b });
+  // A renames the book, B adds a new one
+  a.books.set(a.autoBook.id, { ...a.books.get(a.autoBook.id), name: 'Jurnal', updatedAt: tick() });
+  b.books.set('book-2', { id: 'book-2', name: 'Kerja', auto: false, createdAt: tick(), updatedAt: clock, deleted: false });
+  await syncOnce({ drive, store: a });
+  await syncOnce({ drive, store: b });
+  await syncOnce({ drive, store: a });
+  const names = (d) => d.liveBooks().map((x) => x.name).sort();
+  assert.deepEqual(names(a), ['Jurnal', 'Kerja']);
+  assert.deepEqual(names(b), ['Jurnal', 'Kerja']);
+});
+
+// ---------- the real Drive client against a fake fetch ----------
+function fakeFetch(handler) {
+  const log = [];
+  const fn = async (url, opts = {}) => {
+    log.push({ url, ...opts });
+    const r = handler(url, opts);
+    return {
+      ok: r.status < 400,
+      status: r.status,
+      headers: { get: (k) => (r.headers || {})[k] || null },
+      json: async () => r.json,
+      text: async () => JSON.stringify(r.json || ''),
+    };
+  };
+  fn.log = log;
+  return fn;
+}
+
+test('drive client: paging, multipart upload, auth errors', async () => {
+  const f = fakeFetch((url) => {
+    if (url.includes('uploadType=multipart')) return { status: 200, json: { id: 'new' } };
+    if (url.includes('/drive/v3/files?') && !url.includes('pageToken')) return { status: 200, json: { files: [{ id: '1', name: 'a' }], nextPageToken: 'p2' } };
+    if (url.includes('pageToken=p2')) return { status: 200, json: { files: [{ id: '2', name: 'b' }] } };
+    if (url.includes('/files/gone')) return { status: 404, json: {} };
+    return { status: 401, json: {} };
+  });
+  const drive = createDrive(async () => 'tok', f);
+  const files = await drive.list();
+  assert.deepEqual(files.map((x) => x.id), ['1', '2']);
+  assert.ok(f.log[0].url.includes('spaces=appDataFolder'));
+  assert.equal(f.log[0].headers.Authorization, 'Bearer tok');
+
+  const res = await drive.create('entry_x.json', { k: 'e', id: 'x', u: '1' }, { hello: 'dunia' });
+  assert.equal(res.id, 'new');
+  const up = f.log.at(-1);
+  assert.equal(up.method, 'POST');
+  assert.match(up.headers['Content-Type'], /^multipart\/related; boundary=/);
+  assert.ok(up.body.includes('"parents":["appDataFolder"]'));
+  assert.ok(up.body.includes('{"hello":"dunia"}'));
+
+  await drive.remove('gone'); // 404 is fine
+  await assert.rejects(() => drive.download('other'), { name: 'AuthError' });
+  const noTok = createDrive(async () => null, f);
+  await assert.rejects(() => noTok.list(), { name: 'AuthError' });
+});
+
+test('drive client: big entries use a resumable upload', async () => {
+  const f = fakeFetch((url, opts) => {
+    if (url.includes('uploadType=resumable')) return { status: 200, json: {}, headers: { Location: 'https://upload.example/session1' } };
+    if (url === 'https://upload.example/session1' && opts.method === 'PUT') return { status: 200, json: { id: 'big' } };
+    return { status: 500, json: {} };
+  });
+  const drive = createDrive(async () => 'tok', f);
+  const huge = { img: 'x'.repeat(5 * 1024 * 1024) };
+  const r = await drive.update('big', { k: 'e', u: '2' }, huge);
+  assert.equal(r.id, 'big');
+  assert.equal(f.log[0].method, 'PATCH');
+  assert.equal(f.log[1].method, 'PUT');
+});
+
+test('videos: uploaded once while a page uses them, removed from Drive a week after no page does', async () => {
+  const drive = fakeDrive();
+  drive.createBlob = async (name, appProperties, blob) => {
+    drive.calls.create++;
+    const id = 'm' + drive.files.size + '_' + name;
+    drive.files.set(id, { id, name, appProperties, content: JSON.stringify({ bytes: blob.size }) });
+    return { id };
+  };
+  const a = device('a');
+  const media = new Map([
+    ['v1', { id: 'v1', blob: { size: 10 }, createdAt: 0, driveId: null }],
+    ['v2', { id: 'v2', blob: { size: 20 }, createdAt: 0, driveId: null }], // never used by a page
+  ]);
+  const used = new Set(['v1']);
+  Object.assign(a, {
+    allMediaRaw: async () => [...media.values()],
+    referencedMedia: () => used,
+    async markMediaSynced(id, driveId) {
+      media.set(id, { ...media.get(id), driveId });
+    },
+  });
+  a.write(a.autoBook.id, '2026-12-04', 'Ada video');
+  const s1 = await syncOnce({ drive, store: a });
+  assert.equal(s1.mediaUp, 1);
+  assert.ok([...drive.files.values()].some((f) => f.name === 'media_v1' && f.appProperties.k === 'm'));
+  assert.ok(![...drive.files.values()].some((f) => f.name === 'media_v2'));
+  assert.ok(media.get('v1').driveId);
+
+  const s2 = await syncOnce({ drive, store: a });
+  assert.equal(s2.mediaUp, 0); // already there
+
+  used.clear(); // the page no longer shows it (made long ago, so past the week)
+  const s3 = await syncOnce({ drive, store: a });
+  assert.equal(s3.mediaDel, 1);
+  assert.ok(![...drive.files.values()].some((f) => f.name.startsWith('media_')));
+});

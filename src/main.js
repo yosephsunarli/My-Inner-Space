@@ -1,0 +1,414 @@
+import '@fontsource/caveat/500.css';
+import '@fontsource/caveat/700.css';
+import '@fontsource/lora/400.css';
+import '@fontsource/lora/400-italic.css';
+import '@fontsource/lora/600.css';
+import '@fontsource-variable/nunito/index.css';
+import '@fontsource/patrick-hand/400.css';
+import '@fontsource/indie-flower/400.css';
+import '@fontsource/courier-prime/400.css';
+import '@fontsource/courier-prime/700.css';
+import './styles.css';
+
+import { h, esc, todayStr, isDateStr } from './util.js';
+import { initStore, liveBooks, getBook, syncAdapter, pendingCount, onStoreChange, resetSyncState, wipeAll, relabelAutoBooks, getMedia, gcMedia } from './store.js';
+import { t, getLang, setLang, locale } from './i18n.js';
+import * as google from './google.js';
+import { createDrive } from './drive.js';
+import { createSyncManager } from './sync.js';
+import { hasPin, clearPin, autoLockMs } from './pin.js';
+import { showPinPad, forgotPinFlow } from './lock.js';
+import { icon, openSheet, toast, langToggle } from './ui.js';
+import { setVideoSource } from './video.js';
+import { renderHome } from './views/home.js';
+import { renderEntry } from './views/entry.js';
+import { renderSearch } from './views/search.js';
+import { renderStats } from './views/stats.js';
+import { renderSettings } from './views/settings.js';
+import { renderShelf } from './views/shelf.js';
+import { applyCover } from './cover.js';
+
+const root = document.getElementById('app');
+
+// ---------------- look (theme + text size) ----------------
+const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+function applyLook() {
+  const theme = localStorage.getItem('lembar.theme') || 'auto';
+  const dark = theme === 'dark' || (theme === 'auto' && darkMq.matches);
+  document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+  document.documentElement.dataset.size = localStorage.getItem('lembar.size') || 'm';
+  document.querySelectorAll('meta[name=theme-color]').forEach((x) => x.remove());
+  const m = document.createElement('meta');
+  m.name = 'theme-color';
+  m.content = dark ? '#1c1713' : '#efe6d6';
+  document.head.appendChild(m);
+}
+darkMq.addEventListener?.('change', applyLook);
+applyLook();
+
+// Keep the editor toolbar above the on-screen keyboard where the browser doesn't resize for it (iOS).
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const onVV = () => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty('--kb', kb + 'px');
+    document.documentElement.classList.toggle('kb-open', kb > 80);
+  };
+  vv.addEventListener('resize', onVV);
+  vv.addEventListener('scroll', onVV);
+}
+
+// ---------------- app state ----------------
+const app = {
+  bookId: null,
+  month: todayStr().slice(0, 7),
+  sync: null,
+  go(hash) {
+    if (location.hash === hash) route();
+    else location.hash = hash;
+  },
+  setBook(id) {
+    if (!getBook(id)) return;
+    app.bookId = id;
+    localStorage.setItem('lembar.book', id);
+    renderHeader();
+  },
+  applyLook,
+  async setLang(l) {
+    if (l === getLang()) return;
+    setLang(l);
+    await relabelAutoBooks();
+    renderShellText();
+    route();
+  },
+  async connectGoogle() {
+    await google.connect();
+    renderHeader();
+    await app.sync.run({ interactive: false });
+    const s = app.sync.state();
+    if (s.status === 'ok') toast(s.lastStats?.down ? t('toast.connectedDown', s.lastStats.down) : t('toast.connected'), 3500);
+  },
+  async signOut(wipe) {
+    google.disconnect();
+    if (wipe) await wipeAll();
+    else await resetSyncState();
+    ensureBook();
+    app.sync.refresh();
+    renderHeader();
+    toast(wipe ? t('toast.outWiped') : t('toast.outKept'));
+  },
+};
+
+function ensureBook() {
+  if (!getBook(app.bookId)) app.bookId = liveBooks()[0]?.id || null;
+}
+
+// ---------------- shell ----------------
+const shell = h(`<div class="shell">
+  <header class="appbar">
+    <button class="book-switch"></button>
+    <span class="lang-slot"></span>
+    <button class="sync-chip" aria-live="polite"></button>
+  </header>
+  <main class="main"></main>
+  <nav class="tabbar"></nav>
+</div>`);
+const main = shell.querySelector('.main');
+const bookBtn = shell.querySelector('.book-switch');
+const chip = shell.querySelector('.sync-chip');
+const tabbar = shell.querySelector('.tabbar');
+const langSlot = shell.querySelector('.lang-slot');
+langSlot.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lang]');
+  if (b) app.setLang(b.dataset.lang);
+});
+const TABS = [
+  ['rak', '#/rak', 'book', 'tab.shelf'],
+  ['home', '#/', 'calendar', 'tab.home'],
+  ['cari', '#/cari', 'search', 'tab.search'],
+  ['mood', '#/mood', 'chart', 'tab.mood'],
+  ['atur', '#/atur', 'settings', 'tab.settings'],
+];
+
+// everything in the frame that has words (called again after a language switch)
+function renderShellText() {
+  bookBtn.setAttribute('aria-label', t('shell.switchBook'));
+  tabbar.setAttribute('aria-label', t('shell.nav'));
+  langSlot.innerHTML = langToggle('mini');
+  tabbar.innerHTML = TABS.map(([id, href, ic, key]) => `<a href="${href}" data-tab="${id}">${icon(ic)}<span>${esc(t(key))}</span></a>`).join('');
+  renderHeader();
+  if (app.sync) renderChip(app.sync.state());
+}
+
+function renderHeader() {
+  const b = getBook(app.bookId);
+  if (!b) return;
+  bookBtn.innerHTML = `<span class="book-spine"></span><span class="bs-name">${esc(b.name)}</span>${icon('down', 'bs-caret')}`;
+  applyCover(bookBtn.querySelector('.book-spine'), b);
+}
+
+function renderChip(s) {
+  const map = {
+    local: [icon('save'), t('chip.local'), 'local'],
+    syncing: ['<span class="spin"></span>', t('chip.syncing'), 'busy'],
+    ok: [icon('cloud'), s.pending ? t('chip.waiting') : t('chip.saved'), 'ok'],
+    'needs-tap': [icon('cloud'), t('chip.tap'), 'warn'],
+    offline: [icon('cloud'), t('chip.offline'), 'muted'],
+    error: [icon('cloud'), t('chip.error'), 'warn'],
+  };
+  const [ic, text, cls] = map[s.status] || map.local;
+  chip.className = `sync-chip ${cls}`;
+  chip.innerHTML = `${ic}<span>${text}</span>`;
+  chip.title = s.status === 'ok' && s.lastSync ? t('chip.last', new Date(s.lastSync).toLocaleTimeString(locale())) : '';
+}
+
+// "Di HP ini": say what it means instead of jumping straight to settings
+function explainLocal() {
+  const can = google.isConfigured();
+  const sh = openSheet({
+    title: t('local.title'),
+    body: `<p class="sheet-msg">${t('local.msg')}</p>
+      <p class="sheet-msg">${can ? t('local.can') : t('local.cannot')}</p>
+      ${can ? `<button class="btn google wide" data-a="google"><span class="g-logo">G</span> ${esc(t('acc.signIn'))}</button>` : ''}
+      <button class="btn ghost wide" data-a="atur">${esc(t('local.openSettings'))}</button>`,
+  });
+  sh.body.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-a]')?.dataset.a;
+    if (!act) return;
+    sh.close();
+    if (act === 'atur') return app.go('#/atur');
+    try {
+      await app.connectGoogle();
+    } catch (err) {
+      toast(err.message || t('g.failed'), 4000);
+    }
+  });
+}
+
+chip.addEventListener('click', () => {
+  const s = app.sync.state();
+  if (s.status === 'local') return explainLocal();
+  app.sync.run({ interactive: true }).then(() => {
+    const st = app.sync.state();
+    if (st.status === 'ok') toast(st.lastStats && (st.lastStats.down || st.lastStats.up) ? t('toast.synced', st.lastStats.up, st.lastStats.down) : t('toast.allSynced'));
+    if (st.status === 'error') toast(st.error?.message || t('chip.error'), 4000);
+  });
+});
+
+// the book list sheet; picking a book re-opens the current screen (a page opens the same date in that book)
+function pickBook() {
+  const books = liveBooks();
+  const s = openSheet({
+    title: t('set.books'),
+    body: `<div class="menu">${books
+      .map(
+        (b) => `<button class="menu-item ${b.id === app.bookId ? 'current' : ''}" data-book="${b.id}">
+        <span class="book-spine" data-spof="${b.id}"></span><span>${esc(b.name)}</span></button>`,
+      )
+      .join('')}
+      <a class="menu-item" href="#/rak">${icon('book')}<span>${esc(t('shell.toShelf'))}<small>${esc(t('shell.toShelfSub'))}</small></span></a></div>`,
+  });
+  for (const b of books) applyCover(s.body.querySelector(`[data-spof="${b.id}"]`), b);
+  s.body.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-book]');
+    if (b) {
+      app.setBook(b.dataset.book);
+      route();
+    }
+    if (b || e.target.closest('a')) s.close();
+  });
+}
+app.pickBook = pickBook;
+bookBtn.addEventListener('click', () => pickBook());
+
+// ---------------- router ----------------
+let current = null; // { name, cleanup, redraw }
+let routing = Promise.resolve();
+
+function route() {
+  routing = routing.then(doRoute).catch((e) => console.error(e));
+}
+
+async function doRoute() {
+  const [path, qs] = (location.hash.replace(/^#/, '') || '/').split('?');
+  const params = new URLSearchParams(qs || '');
+  const parts = path.split('/').filter(Boolean);
+  ensureBook();
+
+  if (current?.cleanup) await current.cleanup();
+  current = null;
+  main.innerHTML = '';
+  window.scrollTo(0, 0);
+
+  let name = parts[0] || 'home';
+  if (name === 'tulis') {
+    const date = parts[1];
+    if (!isDateStr(date) || date > todayStr()) return app.go('#/');
+    app.month = date.slice(0, 7);
+    current = { name, cleanup: renderEntry(main, app, date) };
+  } else if (name === 'cari') {
+    renderSearch(main, app, params.get('q') || '');
+    current = { name };
+  } else if (name === 'mood') {
+    const v = renderStats(main, app);
+    current = { name, redraw: v.redraw, cleanup: v.cleanup };
+  } else if (name === 'rak') {
+    const v = renderShelf(main, app);
+    current = { name, redraw: v.redraw, cleanup: v.cleanup };
+  } else if (name === 'atur') {
+    const v = renderSettings(main, app);
+    current = { name, redraw: v.redraw, cleanup: v.cleanup };
+  } else {
+    name = 'home';
+    const v = renderHome(main, app);
+    current = { name, redraw: v.redraw };
+  }
+  shell.dataset.view = name;
+  for (const a of shell.querySelectorAll('[data-tab]')) a.classList.toggle('on', a.dataset.tab === name);
+  renderHeader();
+}
+
+window.addEventListener('hashchange', route);
+
+// redraw list-like views when data changes (e.g. after a sync)
+let redrawTimer = null;
+onStoreChange((d) => {
+  if (d.books) {
+    ensureBook();
+    renderHeader();
+  }
+  clearTimeout(redrawTimer);
+  redrawTimer = setTimeout(() => {
+    if (current?.redraw && current.name !== 'atur' && current.name !== 'rak') current.redraw();
+    else if (current?.name === 'atur' && d.books && d.remote) current.redraw();
+  }, 120);
+});
+
+// ---------------- lock ----------------
+let locked = false;
+function lock() {
+  if (locked || !hasPin()) return;
+  locked = true;
+  document.documentElement.classList.add('is-locked');
+  showPinPad({
+    mode: 'unlock',
+    onDone: () => {
+      locked = false;
+      document.documentElement.classList.remove('is-locked');
+    },
+    onForgot: (closePad) =>
+      forgotPinFlow(
+        {
+          isConnected: google.isConnected,
+          verify: google.verifySameAccount,
+          wipe: async () => {
+            await wipeAll();
+            google.disconnect();
+            ensureBook();
+            route();
+          },
+          clearPin,
+        },
+        () => {
+          closePad();
+          locked = false;
+          document.documentElement.classList.remove('is-locked');
+        },
+      ),
+  });
+}
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+    if (autoLockMs() === 0) lock();
+  } else {
+    if (hiddenAt && Date.now() - hiddenAt >= autoLockMs()) lock();
+    if (google.hasToken()) app.sync.soon();
+  }
+});
+
+// ---------------- welcome (first run) ----------------
+// The name and tagline are the brand: they stay in English in both languages.
+const APP_NAME = 'My Inner Space';
+const APP_TAGLINE = 'Every thought has a space.';
+function welcome() {
+  return new Promise((resolve) => {
+    const el = h('<div class="welcome paper paper-garis"><div class="welcome-inner"></div></div>');
+    const inner = el.querySelector('.welcome-inner');
+    const can = google.isConfigured();
+    const paint = () => {
+      inner.innerHTML = `
+        ${langToggle('welcome-lang')}
+        <h1 class="logo">${APP_NAME}</h1>
+        <p class="brand-line">${APP_TAGLINE}</p>
+        ${can ? `<button class="btn google wide" data-a="google"><span class="g-logo">G</span> ${esc(t('acc.signIn'))}</button>` : ''}
+        <button class="btn ${can ? 'ghost' : 'primary'} wide" data-a="local">${esc(t('welcome.local'))}</button>
+        <p class="hint center">${esc(can ? t('welcome.localHint') : t('welcome.localOnly'))}</p>`;
+    };
+    paint();
+    document.body.appendChild(el);
+    el.addEventListener('click', async (e) => {
+      const lang = e.target.closest('[data-lang]');
+      if (lang) {
+        await app.setLang(lang.dataset.lang);
+        return paint();
+      }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (!a) return;
+      if (a === 'google') {
+        try {
+          await app.connectGoogle();
+        } catch (err) {
+          toast(err.message || t('g.failed'), 4000);
+          return;
+        }
+      }
+      localStorage.setItem('lembar.welcomed', '1');
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 250);
+      resolve();
+    });
+  });
+}
+
+// ---------------- start ----------------
+async function start() {
+  setLang(getLang()); // sets <html lang>
+  await initStore();
+  setVideoSource(async (id) => (await getMedia(id)) || app.sync?.fetchMedia(id));
+  gcMedia().catch(() => {}); // videos no page has used for a while
+  await relabelAutoBooks(); // e.g. a book synced from a phone set to the other language
+  app.bookId = localStorage.getItem('lembar.book');
+  ensureBook();
+
+  const drive = createDrive(() => google.currentTokenValue());
+  app.sync = createSyncManager({ drive, store: syncAdapter, auth: google, pending: pendingCount });
+  app.sync.subscribe(renderChip);
+  onStoreChange((d) => {
+    if (!d.remote) app.sync.soon();
+  });
+  window.addEventListener('online', () => app.sync.soon());
+
+  renderShellText();
+  root.appendChild(shell);
+  if (!location.hash && localStorage.getItem('lembar.start') === 'rak') history.replaceState(null, '', '#/rak');
+  route();
+  if (hasPin()) lock();
+  if (!localStorage.getItem('lembar.welcomed')) await welcome();
+
+  if (google.isConnected()) {
+    google.loadGis().catch(() => {}); // preload so a tap can open Google's popup instantly
+    if (google.hasToken()) app.sync.run();
+  }
+
+  if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+start().catch((e) => {
+  console.error(e);
+  root.innerHTML = `<div class="fatal"><h1>${esc(t('fatal.title'))}</h1><p>${esc(t('fatal.msg', e.message))}</p><p>${esc(t('fatal.reload'))}</p></div>`;
+});
+
+// exposed for automated tests only
+if (import.meta.env.DEV) import('./store.js').then((store) => (window.__lembar = { app, google, store }));

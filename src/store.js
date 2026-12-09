@@ -1,0 +1,389 @@
+// Local database (IndexedDB) + in-memory index. Everything is written here first, so the app
+// works offline; sync.js later copies changes to Google Drive.
+//
+// stores:
+//   books    { id, name, color, cover, bg, auto, createdAt, updatedAt, deleted }   (cover: see cover.js)
+//   entries  { id, bookId, date, title, mood, text, tags, place, weather, words, hasImage, hasAudio, createdAt, updatedAt,
+//              dirty, deleted, driveId, syncedU }      (small: kept in memory for calendar/search/stats)
+//              tags = what the user put in the page's tag field (cleaned, see util.cleanTags)
+//   bodies   { id, content, bg, stickers }             (editor JSON incl. images + audio: loaded on demand;
+//              stickers: see util.cleanStickers)
+//   media    { id, blob, type, bytes, createdAt, driveId }   videos, kept apart from the page that shows
+//              them (a "video" node in the content names its media id; entries list them in meta.media)
+//   meta     key/value
+import { openDB } from 'idb';
+import { uid, extractTags, cleanTags, countWords, cleanStickers } from './util.js';
+import { DEFAULT_BG, BOOK_COLORS } from './backgrounds.js';
+import { DEFAULT_COVER } from './cover.js';
+import { t } from './i18n.js';
+import { S } from './strings.js';
+import { cleanPlace, cleanWeather } from './weather.js';
+
+const events = new EventTarget();
+export function onStoreChange(fn) {
+  const f = (e) => fn(e.detail || {});
+  events.addEventListener('change', f);
+  return () => events.removeEventListener('change', f);
+}
+function emit(detail) {
+  events.dispatchEvent(new CustomEvent('change', { detail }));
+}
+
+let db = null;
+const books = new Map();
+const entries = new Map();
+
+export async function initStore() {
+  db = await openDB('lembar', 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        d.createObjectStore('entries', { keyPath: 'id' });
+        d.createObjectStore('bodies', { keyPath: 'id' });
+        d.createObjectStore('books', { keyPath: 'id' });
+        d.createObjectStore('meta');
+      }
+      if (oldVersion < 2) d.createObjectStore('media', { keyPath: 'id' });
+    },
+  });
+  for (const b of await db.getAll('books')) books.set(b.id, b);
+  for (const e of await db.getAll('entries')) entries.set(e.id, e);
+  if (!liveBooks().length) await createBook({ name: t('book.default'), auto: true });
+}
+
+// ---------------- books ----------------
+export function liveBooks() {
+  return [...books.values()].filter((b) => !b.deleted).sort((a, b) => a.createdAt - b.createdAt);
+}
+export function getBook(id) {
+  const b = books.get(id);
+  return b && !b.deleted ? b : null;
+}
+export async function createBook({ name, color, bg, cover, auto = false }) {
+  const now = Date.now();
+  const used = new Set(liveBooks().map((b) => b.color));
+  const b = {
+    id: uid(),
+    name: (name || t('book.new')).trim().slice(0, 40),
+    color: color || BOOK_COLORS.find((c) => !used.has(c)) || BOOK_COLORS[0],
+    bg: bg || DEFAULT_BG,
+    cover: cover || { ...DEFAULT_COVER },
+    auto,
+    createdAt: now,
+    updatedAt: now,
+    deleted: false,
+  };
+  await db.put('books', b);
+  books.set(b.id, b);
+  emit({ books: true });
+  return b;
+}
+export async function updateBook(id, patch) {
+  const b = books.get(id);
+  if (!b) return null;
+  const nb = { ...b, ...patch, auto: false, updatedAt: Date.now() };
+  await db.put('books', nb);
+  books.set(id, nb);
+  emit({ books: true });
+  return nb;
+}
+// Books still wearing a name the app gave them ("Diari Harian" / "Daily Diary", "Buku baru" /
+// "New book") follow the app language. A name the user typed is never touched.
+export async function relabelAutoBooks() {
+  for (const b of [...books.values()]) {
+    if (b.deleted) continue;
+    const key = ['book.default', 'book.new'].find((k) => S[k].includes(b.name));
+    if (!key || b.name === t(key)) continue;
+    const nb = { ...b, name: t(key) };
+    await db.put('books', nb);
+    books.set(b.id, nb);
+  }
+  emit({ books: true });
+}
+
+export async function deleteBook(id) {
+  for (const e of entriesOfBook(id)) await deleteEntry(e.id, { silent: true });
+  await updateBook(id, { deleted: true, bg: DEFAULT_BG });
+}
+
+// ---------------- entries ----------------
+export const entryId = (bookId, date) => `${bookId}_${date}`;
+
+export function getEntry(id) {
+  const e = entries.get(id);
+  return e && !e.deleted ? e : null;
+}
+export function entriesOfBook(bookId) {
+  return [...entries.values()].filter((e) => !e.deleted && e.bookId === bookId).sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+export function allEntries() {
+  return [...entries.values()].filter((e) => !e.deleted && getBook(e.bookId));
+}
+export function hasEntries(bookId) {
+  return [...entries.values()].some((e) => !e.deleted && e.bookId === bookId);
+}
+export async function getBody(id) {
+  return (await db.get('bodies', id)) || null;
+}
+
+export function hasImageIn(content) {
+  return JSON.stringify(content || {}).includes('"type":"image"');
+}
+export function hasAudioIn(content) {
+  return JSON.stringify(content || {}).includes('"type":"audio"');
+}
+// media ids of the videos in a page
+export function mediaIn(content) {
+  const out = new Set();
+  JSON.stringify(content || {}, (k, v) => {
+    if (v && v.type === 'video' && typeof v.attrs?.mid === 'string') out.add(v.attrs.mid);
+    return v;
+  });
+  return [...out];
+}
+
+// Save (create or replace) the entry for one book + date.
+export async function saveEntry(bookId, date, { title, mood, tags = [], content, text, bg, stickers, place, weather }) {
+  const id = entryId(bookId, date);
+  const prev = entries.get(id);
+  const now = Math.max(Date.now(), (prev?.updatedAt || 0) + 1);
+  const meta = {
+    id,
+    bookId,
+    date,
+    title: (title || '').slice(0, 120),
+    mood: mood || null,
+    text: text || '',
+    tags: cleanTags(tags),
+    place: cleanPlace(place),
+    weather: cleanWeather(weather),
+    words: countWords(text),
+    hasImage: hasImageIn(content) || (stickers || []).some((x) => x?.v === 'photo'),
+    hasAudio: hasAudioIn(content),
+    media: mediaIn(content),
+    createdAt: prev && !prev.deleted ? prev.createdAt : now,
+    updatedAt: now,
+    dirty: true,
+    deleted: false,
+    driveId: prev?.driveId || null,
+    syncedU: prev?.syncedU || 0,
+  };
+  const tx = db.transaction(['entries', 'bodies'], 'readwrite');
+  tx.objectStore('entries').put(meta);
+  tx.objectStore('bodies').put({ id, content: content || null, bg: bg || null, stickers: cleanStickers(stickers) });
+  await tx.done;
+  entries.set(id, meta);
+  const book = books.get(bookId);
+  if (book?.auto) await updateBook(bookId, {}); // the default book is now "real" (see sync)
+  emit({ entry: id });
+  return meta;
+}
+
+export async function deleteEntry(id, { silent = false } = {}) {
+  const e = entries.get(id);
+  if (!e) return;
+  const tx = db.transaction(['entries', 'bodies'], 'readwrite');
+  tx.objectStore('bodies').delete(id);
+  if (e.driveId) {
+    // keep a tombstone until the file is removed from Drive
+    const t = { ...e, deleted: true, dirty: true, updatedAt: Date.now(), text: '', title: '' };
+    tx.objectStore('entries').put(t);
+    entries.set(id, t);
+  } else {
+    tx.objectStore('entries').delete(id);
+    entries.delete(id);
+  }
+  await tx.done;
+  if (!silent) emit({ entry: id });
+}
+
+export function pendingCount() {
+  let n = [...entries.values()].filter((e) => e.dirty).length;
+  return n;
+}
+
+// ---------------- meta ----------------
+export async function getMeta(key) {
+  return db.get('meta', key);
+}
+export async function setMeta(key, value) {
+  return db.put('meta', value, key);
+}
+
+// ---------------- backup ----------------
+export async function exportAll() {
+  const out = { app: 'lembar', v: 1, exportedAt: new Date().toISOString(), books: liveBooks(), entries: [] };
+  for (const e of allEntries()) {
+    const body = await getBody(e.id);
+    out.entries.push({ meta: cleanMeta(e), body: { content: body?.content || null, bg: body?.bg || null, stickers: body?.stickers || [] } });
+  }
+  out.media = [];
+  for (const id of referencedMedia()) {
+    const m = await getMedia(id);
+    if (m) out.media.push({ id, type: m.type, createdAt: m.createdAt, data: await blobToDataUrl(m.blob) });
+  }
+  return out;
+}
+export async function importAll(data) {
+  if (data?.app !== 'lembar' || !Array.isArray(data.books) || !Array.isArray(data.entries)) throw new Error(t('backup.notLembar'));
+  let nb = 0;
+  let ne = 0;
+  for (const b of data.books) {
+    const cur = books.get(b.id);
+    if (!cur || cur.updatedAt < b.updatedAt) {
+      const nbk = { ...b, auto: false, updatedAt: Math.max(Date.now(), b.updatedAt) };
+      await db.put('books', nbk);
+      books.set(b.id, nbk);
+      nb++;
+    }
+  }
+  for (const m of Array.isArray(data.media) ? data.media : []) {
+    if (typeof m?.id !== 'string' || typeof m.data !== 'string' || (await getMedia(m.id))) continue;
+    try {
+      await putMedia(await (await fetch(m.data)).blob(), { id: m.id, createdAt: m.createdAt || Date.now() });
+    } catch {
+      /* a broken video does not stop the rest of the backup */
+    }
+  }
+  for (const { meta, body } of data.entries) {
+    const cur = entries.get(meta.id);
+    if (cur && !cur.deleted && cur.updatedAt >= meta.updatedAt) continue;
+    const tags = meta.tags || extractTags(`${meta.title || ''}\n${meta.text || ''}`); // backups from before the tag field
+    await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, place: meta.place, weather: meta.weather });
+    ne++;
+  }
+  emit({ books: true, entry: '*' });
+  return { books: nb, entries: ne };
+}
+
+// After signing out: forget every link to Drive files, so nothing is mistaken for
+// "deleted on another device" if a different account signs in later. Everything stays here
+// and is uploaded again to whichever account connects next.
+export async function resetSyncState() {
+  for (const e of [...entries.values()]) {
+    if (e.deleted) {
+      await syncAdapter.purgeEntry(e.id);
+      continue;
+    }
+    const n = { ...e, driveId: null, syncedU: 0, dirty: true };
+    await db.put('entries', n);
+    entries.set(e.id, n);
+  }
+  emit({ entry: '*' });
+}
+
+export async function wipeAll() {
+  const tx = db.transaction(['entries', 'bodies', 'books', 'meta', 'media'], 'readwrite');
+  for (const s of ['entries', 'bodies', 'books', 'meta', 'media']) tx.objectStore(s).clear();
+  await tx.done;
+  entries.clear();
+  books.clear();
+  await createBook({ name: t('book.default'), auto: true });
+  emit({ books: true, entry: '*' });
+}
+
+export function cleanMeta(e) {
+  const { dirty, deleted, driveId, syncedU, ...rest } = e;
+  return rest;
+}
+
+// ---------------- media (videos) ----------------
+const blobToDataUrl = (blob) =>
+  new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+export async function putMedia(blob, { id = uid(), createdAt = Date.now(), driveId = null } = {}) {
+  const rec = { id, blob, type: blob.type || 'video/mp4', bytes: blob.size, createdAt, driveId };
+  await db.put('media', rec);
+  return rec;
+}
+export async function getMedia(id) {
+  return (id && (await db.get('media', id))) || null;
+}
+export function referencedMedia() {
+  const used = new Set();
+  for (const e of entries.values()) if (!e.deleted) for (const m of e.media || []) used.add(m);
+  return used;
+}
+// Videos no page uses any more are dropped after a grace period (so undo, or a page saved a moment
+// later, still finds them). Runs at start-up, never while a page is open.
+export async function gcMedia(graceMs = 2 * 86400000) {
+  const used = referencedMedia();
+  const old = Date.now() - graceMs;
+  let n = 0;
+  for (const m of await db.getAll('media')) {
+    if (used.has(m.id) || m.createdAt > old) continue;
+    await db.delete('media', m.id);
+    n++;
+  }
+  return n;
+}
+
+// ---------------- adapter used by sync.js ----------------
+export const syncAdapter = {
+  allEntriesRaw: () => [...entries.values()],
+  rawEntry: (id) => entries.get(id) || null,
+  getBody,
+  async markEntrySynced(id, driveId, u) {
+    const cur = entries.get(id);
+    if (!cur) return;
+    const n = { ...cur, driveId, syncedU: u, dirty: cur.updatedAt === u ? false : cur.dirty };
+    await db.put('entries', n);
+    entries.set(id, n);
+  },
+  async applyRemoteEntry(payload, driveId) {
+    const m = payload.meta;
+    const meta = {
+      ...m,
+      tags: m.tags || extractTags(`${m.title || ''}\n${m.text || ''}`),
+      words: m.words ?? countWords(m.text),
+      hasImage: m.hasImage ?? (hasImageIn(payload.body?.content) || (payload.body?.stickers || []).some((x) => x?.v === 'photo')),
+      hasAudio: m.hasAudio ?? hasAudioIn(payload.body?.content),
+      media: m.media ?? mediaIn(payload.body?.content),
+      place: cleanPlace(m.place),
+      weather: cleanWeather(m.weather),
+      dirty: false,
+      deleted: false,
+      driveId,
+      syncedU: m.updatedAt,
+    };
+    const tx = db.transaction(['entries', 'bodies'], 'readwrite');
+    tx.objectStore('entries').put(meta);
+    tx.objectStore('bodies').put({ id: m.id, content: payload.body?.content || null, bg: payload.body?.bg || null, stickers: cleanStickers(payload.body?.stickers) });
+    await tx.done;
+    entries.set(m.id, meta);
+    emit({ entry: m.id, remote: true });
+  },
+  async purgeEntry(id) {
+    const tx = db.transaction(['entries', 'bodies'], 'readwrite');
+    tx.objectStore('entries').delete(id);
+    tx.objectStore('bodies').delete(id);
+    await tx.done;
+    entries.delete(id);
+    emit({ entry: id, remote: true });
+  },
+  allMediaRaw: () => db.getAll('media'),
+  referencedMedia,
+  getMedia,
+  async markMediaSynced(id, driveId) {
+    const m = await db.get('media', id);
+    if (m) await db.put('media', { ...m, driveId });
+  },
+  saveRemoteMedia: (id, blob, driveId, createdAt) => putMedia(blob, { id, driveId, createdAt: createdAt || Date.now() }),
+  allBooksRaw: () => [...books.values()],
+  hasEntries,
+  async applyRemoteBooks(list) {
+    for (const b of list) {
+      await db.put('books', b);
+      books.set(b.id, b);
+    }
+    emit({ books: true, remote: true });
+  },
+  async purgeBook(id) {
+    await db.delete('books', id);
+    books.delete(id);
+    emit({ books: true, remote: true });
+  },
+};

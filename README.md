@@ -1,0 +1,140 @@
+# My Inner Space
+
+*Every thought has a space.*
+
+(Nama lama: Lembar. Folder, nama database di HP, dan kunci penyimpanan masih pakai "lembar" biar catatan
+yang sudah ada tidak hilang. File cadangan lama tetap bisa dipulihkan.)
+
+Diari harian mobile-first, tanpa iklan dan tanpa langganan. Catatan disimpan di HP (offline) dan
+disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada server/database sendiri).
+
+## Fitur v0.8
+
+- Kalender bulanan, emoji mood tampil di tiap tanggal; tanggal yang ditulis tanpa mood dapat tanda pena kecil
+  (geser kiri/kanan, panah, atau ketuk nama bulan buat pemilih bulan & tahun)
+- Satu catatan per hari per buku: judul, mood, isi WYSIWYG (tebal, miring, garis bawah, stabilo,
+  subjudul, daftar, daftar centang, kutipan, undo/redo)
+- Jenis & ukuran huruf di toolbar bawah (tombol Aa dan ukuran), bisa dicampur dalam satu catatan:
+  6 huruf (Klasik, Modern, Tangan rapi, Tulisan tangan, Imut, Mesin ketik) × 4 ukuran. Teks tetap di garis kertas
+- Bar atas halaman nulis: "Menyimpan…" / "Tersimpan" di sebelah tombol kembali, lalu bahasa dan tombol tempat sampah buat hapus catatan
+- Toolbar satu baris yang bisa digeser; panah oranye di pinggir nunjukin masih ada tombol (bisa diketuk), dan
+  3 kali pertama dibuka toolbar-nya geser sendiri sebentar. Baris pilihan huruf/ukuran dan kategori stiker
+  juga punya panah yang sama
+- Margin kiri sama 18 px di semua latar (kertas bergaris nggak pakai garis merah lagi)
+- Foto: ditempel bebas kayak stiker, gaya foto cetak (pinggiran putih, bayangan). Geser, ubah ukuran
+  (20–100% lebar halaman), putar, hapus. Dikecilkan ke 1080 px WebP; bisa juga tempel/drag. Halaman memanjang
+  sendiri kalau foto/stiker ditaruh di bawah. Foto lama yang ada di dalam tulisan tetap tampil
+- Stiker: 6 paket emoji (gaya stiker potong) + 7 selotip washi. Ditempel bebas di mana aja di halaman:
+  ketuk buat milih, geser buat mindahin, tarik bulatan oranye buat ubah ukuran/putar, × buat copot.
+  Maks 30 stiker + foto per halaman (foto selalu di bawah stiker); posisinya ikut lebar halaman jadi sama
+  di HP dan laptop
+- Audio: rekam pakai mikrofon (maks 5 menit, Opus 32 kbps) atau pilih file audio (maks 4 MB). Pas rekam,
+  lingkaran di tombol membesar ikut kerasnya suara; rekaman yang sama sekali nggak ada suaranya ditolak
+  dengan pesan. Muncul jadi kartu pemutar di dalam catatan (putar/jeda, geser posisi, hapus), diputar lewat
+  blob URL. Disimpan di dalam catatan kayak foto
+- Video: pilih video dari galeri/kamera (maks 100 MB). Muncul jadi kartu dengan gambar depan + durasi, diputar
+  di tempat. File videonya disimpan terpisah dari catatan (IndexedDB `media`), jadi halaman tetap ringan; di
+  Google Drive tiap video jadi file sendiri (`media_<id>`), diunggah sekali, dan di HP lain baru diunduh pas
+  diputar. Video yang udah nggak dipakai halaman mana pun dibuang setelah 2 hari (di HP) / seminggu (di Drive).
+  Ikut masuk file cadangan
+- Cuaca & lokasi: catatan **hari ini** otomatis dapat cuaca + nama tempat begitu mulai ditulis (bisa dimatikan
+  di Atur → Catatan). Tombol awan di toolbar buat ambil ulang ("Pakai lokasi sekarang"), ganti nama tempat,
+  pilih cuaca/suhu sendiri, atau hapus. Untuk tanggal lain cuacanya cuaca hari itu (Open-Meteo, arsip untuk
+  yang lama). Gratis tanpa API key: Open-Meteo (cuaca) + BigDataCloud (nama tempat). Yang dikirim ke sana cuma
+  koordinat yang dibulatkan (±1 km); yang disimpan cuma nama tempat + koordinat ±1 km. Tampil juga di kartu Kenangan
+- Latar kertas: 18 pilihan + foto sendiri, untuk satu catatan atau seluruh buku. Termasuk 8 tema gambar
+  (SVG di CSS, tanpa file): Senja, Laut, Pantai, Gunung, Bukit hijau, Pelangi, Konfeti, Warna-warni
+- Banyak buku diari, dipajang di **rak buku kayu**: ketuk buku → keluar dari rak & muter nunjukin
+  sampulnya → "Buka buku" → sampul kebuka dan masuk ke kalender buku itu
+- Sampul bisa diatur: 14 warna + warna bebas, 9 motif (linen, polos, kulit, polkadot, garis miring,
+  kotak-kotak, bunga, bintang, marmer) atau foto sendiri, plus stiker emoji; tiap buku juga punya
+  latar halaman bawaan sendiri
+- Bisa pilih layar pertama pas dibuka: Kalender atau Rak buku (menu Atur → Tampilan)
+- Kolom tag sendiri di bawah judul (kayak tag di blog/forum): ketik kata lalu Enter, koma, atau spasi;
+  muncul saran dari tag yang pernah dipakai; maksimal 10 tag per catatan. Semua tag ada di tab Cari
+  (ketuk buat lihat catatannya), atau cari `#liburan`
+- Cari kata di semua buku
+- Kenangan (seminggu / sebulan / 6 bulan / N tahun lalu, plus kenangan acak) dan streak menulis
+- Halaman Mood: jumlah tiap mood, grafik naik-turun, "setahun dalam warna"; bulan dipilih pakai panah
+  atau ketuk nama bulan buat buka pemilih bulan & tahun
+- Pertanyaan pemantik (50, ID + EN): muncul di halaman kosong dengan tombol "Pakai" dan ganti pertanyaan,
+  plus tombol lampu di toolbar ("Butuh ide nulis?")
+- Bahasa Indonesia / English: tombol ID/EN di header semua tab, di halaman catatan, dan di layar pembuka.
+  Isi diari tidak diterjemahkan; nama buku bawaan ("Diari Harian" / "Daily Diary") ikut bahasa selama belum diganti
+- Ngetik pakai suara (ikut bahasa app, Chrome/Edge/Safari)
+- Kunci PIN 4 angka (cuma di HP itu; mengunci layar, **bukan** enkripsi)
+- Tema terang/gelap, unduh/pulihkan cadangan `.json`
+- Bisa di-install ke layar utama (PWA) dan dibuka offline
+
+## Jalanin di laptop
+
+```powershell
+npm install
+npm run dev
+```
+
+Buka http://localhost:5180 (port-nya sengaja tetap, karena Google cuma menerima alamat yang didaftarkan).
+
+`npm test` menjalankan tes sinkron (dua "HP" + Drive palsu), tes tanggal/streak, dan tes sampul.
+
+## Setel login Google (sekali aja)
+
+Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
+
+1. Buka https://console.cloud.google.com, bikin project baru (misal "My Inner Space").
+2. **APIs & Services → Library** → cari **Google Drive API** → Enable.
+3. **Google Auth Platform → Branding**: isi nama aplikasi ("My Inner Space") dan email kamu.
+4. **Audience**: pilih *External*. Tambahkan email Google kamu di *Test users*
+   (atau tekan *Publish app*: scope yang dipakai tergolong non-sensitive, jadi tidak perlu review Google).
+5. **Data Access → Add or remove scopes**: centang
+   `.../auth/drive.appdata`, `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
+6. **Clients → Create client** → tipe *Web application*. Di *Authorized JavaScript origins* isi:
+   - `http://localhost:5180`
+   - alamat Netlify nanti, misal `https://my-inner-space.netlify.app`
+
+   *Redirect URI* tidak perlu.
+7. Salin **Client ID** (yang berakhiran `.apps.googleusercontent.com`, bukan client secret).
+   Bikin file `.env.local` di folder ini:
+
+   ```
+   VITE_GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
+   ```
+
+   lalu jalankan ulang `npm run dev`.
+8. Di Netlify: **Site configuration → Environment variables** → tambah `VITE_GOOGLE_CLIENT_ID`
+   dengan nilai yang sama, lalu deploy ulang.
+
+### Cara kerja sinkron
+
+- Semua tulisan disimpan dulu di HP (IndexedDB), jadi tetap jalan tanpa internet.
+- Selama login Google masih aktif, perubahan dikirim otomatis beberapa detik setelah berhenti mengetik.
+- Token Google di web cuma berlaku 1 jam dan tidak bisa diperpanjang diam-diam. Setelah itu chip di
+  pojok kanan atas berubah jadi **"Ketuk untuk sinkron"**: satu ketukan, jendela Google muncul
+  sebentar lalu menutup sendiri.
+- Isi Drive: `books.json` + satu file `entry_<buku>_<tanggal>.json` per catatan, di *appDataFolder*
+  (tidak kelihatan di Drive biasa; ukurannya bisa dilihat di Drive → Setelan → Kelola aplikasi).
+- Kalau dua HP mengubah catatan yang sama sebelum sempat sinkron, yang **terakhir diubah** yang dipakai.
+
+## Deploy ke Netlify
+
+`netlify.toml` sudah ada (build `npm run build`, folder `dist`). Hubungkan repo GitHub di dashboard
+Netlify, isi env `VITE_GOOGLE_CLIENT_ID`, dan daftarkan alamat situsnya di langkah 6 di atas.
+
+## Struktur
+
+```
+src/main.js          kerangka app, router (#/, #/tulis/YYYY-MM-DD, #/cari, #/mood, #/atur), kunci, sinkron
+src/store.js         IndexedDB + indeks di memori
+src/sync.js          algoritma sinkron (murni, dites di tests/sync.test.mjs) + pengatur status
+src/drive.js         klien Google Drive v3 (appDataFolder, multipart/resumable upload)
+src/google.js        login Google Identity Services (token, tanpa backend)
+src/editor.js        TipTap (ProseMirror)
+src/views/*.js       halaman: rak buku (+ editor sampul), kalender, catatan, cari, mood, atur
+src/cover.js         warna, motif, stiker & foto sampul buku
+src/textstyle.js     daftar huruf & ukuran (tanda "font"/"size" di editor.js)
+src/stickers.js      stiker & foto di halaman (pilih, tempel, geser, ubah ukuran/putar)
+src/audio.js         klip audio: rekam / pilih file, dan kartu pemutar di editor
+src/i18n.js          t(kunci) + ganti bahasa; src/strings.js semua teks app [Indonesia, English]
+src/prompts.js       50 pertanyaan pemantik (ID + EN, urutannya sama)
+tools/               cdp.mjs (Chrome headless), icons.mjs (bikin ikon PNG), shot-lock.mjs
+```

@@ -1,0 +1,32 @@
+{
+  "name": "my-inner-space",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "description": "My Inner Space: every thought has a space. Diari harian mobile-first tanpa iklan, tersimpan di Google Drive milik sendiri.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "5.3.1",
+    "@fontsource/caveat": "5.3.1",
+    "@fontsource/courier-prime": "5.3.1",
+    "@fontsource/indie-flower": "5.3.1",
+    "@fontsource/lora": "5.3.1",
+    "@fontsource/patrick-hand": "5.3.1",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-highlight": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extensions": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "idb": "8.0.4"
+  },
+  "devDependencies": {
+    "vite": "8.4.2"
+  }
+}
