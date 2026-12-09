@@ -376,7 +376,7 @@ html.is-locked .shell { visibility: hidden; }
 .entry-book .book-spine { width: 9px; height: 19px; }
 .entry-book .eb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-book .bs-caret { width: 15px; height: 15px; flex: none; }
-.topbar [data-act='del'][hidden] { display: grid; visibility: hidden; }
+.topbar [data-act='del']:disabled { opacity: 0.3; }
 .entry-scroll { flex: 1; padding: 4px 10px calc(var(--tb-h) + 20px + var(--safe-b)); }
 .page {
   position: relative; min-height: max(calc(100dvh - 150px), var(--stk-min, 0px)); border-radius: 6px 6px 10px 10px;

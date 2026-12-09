@@ -36,7 +36,7 @@ export function renderEntry(root, app, date) {
         <span class="save-status" aria-live="polite"></span>
       </div>
       ${langToggle('mini')}
-      <button class="icon-btn" data-act="del" aria-label="${esc(t('entry.delete'))}" hidden>${icon('trash')}</button>
+      <button class="icon-btn" data-act="del" aria-label="${esc(t('entry.delete'))}" disabled>${icon('trash')}</button>
     </header>
     <div class="entry-scroll">
       <article class="paper page">
@@ -148,11 +148,12 @@ export function renderEntry(root, app, date) {
     chip.hidden = !editor || !editor.isEmpty;
     chip.querySelector('.pc-text').textContent = promptText(promptIdx);
   };
-  // the top bar only says whether the page is saving or saved; the trash button appears once it exists
+  // the top bar only says whether the page is saving or saved; the trash button is always there,
+  // dimmed while the page has nothing to delete yet
   const delBtn = view.querySelector('[data-act=del]');
   const setStatus = (s, done = false) => {
     statusEl.innerHTML = s ? `${done ? icon('check2') : ''}${esc(s)}` : '';
-    delBtn.hidden = !state.existed;
+    delBtn.disabled = !state.existed && isEmpty();
   };
   const renderTools = () => {
     if (!editor) return;
@@ -578,7 +579,7 @@ export function renderEntry(root, app, date) {
     if (!ok) return;
     save.cancel();
     await saving; // a save already on its way must not bring the page back
-    await deleteEntry(id);
+    if (state.existed || getEntry(id)) await deleteEntry(id);
     state.existed = false;
     alive = false;
     app.sync.soon();
