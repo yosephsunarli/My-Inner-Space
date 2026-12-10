@@ -1,6 +1,6 @@
 // One diary page: date, mood, title, tags, rich text (mixed fonts & sizes), photos, stickers,
 // audio clips, background, voice typing, writing prompt.
-import { h, esc, debounce, formatLong, parseDate, dayName, monthShort, cleanTag, TAG_MAX, todayStr } from '../util.js';
+import { h, esc, debounce, formatLong, parseDate, dayName, monthShort, cleanTag, TAG_MAX, todayStr, cleanPerson, personKey, PEOPLE_MAX, peopleIndex, peopleRanked } from '../util.js';
 import { t } from '../i18n.js';
 import { MOODS, moodOf } from '../moods.js';
 import { PRESETS, applyBg, resolveBg } from '../backgrounds.js';
@@ -10,7 +10,7 @@ import { getBook, getBody, getEntry, entryId, saveEntry, deleteEntry, updateBook
 import { createEditor, insertSpoken, TOOLS, currentFont, currentSize, setFont, setSize } from '../editor.js';
 import { compressImage, pickFile } from '../image.js';
 import { createVoice, voiceSupported } from '../voice.js';
-import { icon, openSheet, confirmSheet, toast, langToggle, scrollHints } from '../ui.js';
+import { icon, openSheet, confirmSheet, toast, langToggle, scrollHints, personChip } from '../ui.js';
 import { createStickerLayer, stickerSheet } from '../stickers.js';
 import { WEATHER, weatherEmoji, weatherLabel, cleanPlace, cleanWeather, lookUpHere, autoWeatherOn } from '../weather.js';
 import { audioSheet } from '../audio.js';
@@ -24,7 +24,7 @@ export function renderEntry(root, app, date) {
   let editor = null;
   let voice = null;
   let promptIdx = pickPrompt(date);
-  const state = { title: '', mood: null, tags: [], bg: null, content: null, stickers: [], place: null, weather: null, existed: false };
+  const state = { title: '', mood: null, tags: [], people: [], fav: false, bg: null, content: null, stickers: [], place: null, weather: null, existed: false };
 
   const d = parseDate(date);
   const tool = (act, ic, label) => `<button class="tool" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}">${icon(ic)}</button>`;
@@ -45,13 +45,22 @@ export function renderEntry(root, app, date) {
           <button class="wx-badge" data-act="wx" aria-label="${esc(t('wx.edit'))}" hidden></button>
           <button class="mood-btn" data-act="mood" aria-label="${esc(t('entry.pickMood'))}"></button>
         </div>
-        <textarea class="title-input" rows="1" maxlength="120" placeholder="${esc(t('entry.titlePh'))}" aria-label="${esc(t('entry.titleLabel'))}"></textarea>
+        <div class="title-row">
+          <textarea class="title-input" rows="1" maxlength="120" placeholder="${esc(t('entry.titlePh'))}" aria-label="${esc(t('entry.titleLabel'))}"></textarea>
+          <button class="fav-btn" data-act="fav" aria-pressed="false" aria-label="${esc(t('fav.add'))}">${icon('star')}</button>
+        </div>
         <div class="tag-field" role="group" aria-label="${esc(t('tag.label'))}">
           <span class="tf-ic">${icon('hash')}</span>
           <span class="tf-chips"></span>
           <input class="tf-input" type="text" maxlength="40" enterkeyhint="done" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${esc(t('tag.add'))}">
         </div>
         <div class="tf-suggest" hidden></div>
+        <div class="tag-field people-field" role="group" aria-label="${esc(t('ppl.label'))}">
+          <span class="tf-ic">${icon('user')}</span>
+          <span class="tf-chips pf-chips"></span>
+          <input class="tf-input pf-input" type="text" maxlength="40" enterkeyhint="done" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="${esc(t('ppl.add'))}">
+        </div>
+        <div class="tf-suggest pf-suggest" hidden></div>
         <div class="prompt-chip" hidden>
           <span class="pc-ic">${icon('bulb')}</span>
           <span class="pc-text"></span>
@@ -94,6 +103,10 @@ export function renderEntry(root, app, date) {
   const tagChips = view.querySelector('.tf-chips');
   const tagInput = view.querySelector('.tf-input');
   const suggestEl = view.querySelector('.tf-suggest');
+  const pplChips = view.querySelector('.pf-chips');
+  const pplInput = view.querySelector('.pf-input');
+  const pplSuggest = view.querySelector('.pf-suggest');
+  const favBtn = view.querySelector('[data-act=fav]');
   const panel = view.querySelector('.tool-panel');
   const bubble = view.querySelector('.voice-bubble');
   const stickers = createStickerLayer(paper, {
@@ -206,6 +219,58 @@ export function renderEntry(root, app, date) {
     renderSuggest();
   };
 
+  // ---------- people on this page (names as typed; one key per person) ----------
+  const renderPeople = () => {
+    pplChips.innerHTML = state.people
+      .map((x) => personChip(x, `<button data-unperson="${esc(personKey(x))}" aria-label="${esc(t('ppl.remove', x))}">${icon('close')}</button>`, 'tchip'))
+      .join('');
+    const full = state.people.length >= PEOPLE_MAX;
+    pplInput.disabled = full;
+    pplInput.placeholder = full ? t('ppl.full', PEOPLE_MAX) : state.people.length ? t('ppl.more') : t('ppl.add');
+  };
+  // the newest spelling of a name someone already wrote about wins ("ayu" becomes "Ayu")
+  const knownPeople = () => peopleRanked(peopleIndex(allEntries().filter((e) => e.id !== id)));
+  const addPerson = (raw) => {
+    let name = cleanPerson(raw);
+    const key = personKey(name);
+    if (!key || state.people.some((p) => personKey(p) === key) || state.people.length >= PEOPLE_MAX) return false;
+    name = knownPeople().find((p) => p.key === key)?.name || name;
+    state.people = [...state.people, name];
+    renderPeople();
+    changed();
+    return true;
+  };
+  const removePerson = (key) => {
+    state.people = state.people.filter((p) => personKey(p) !== key);
+    renderPeople();
+    changed();
+  };
+  const renderPplSuggest = () => {
+    const q = personKey(cleanPerson(pplInput.value));
+    const mine = new Set(state.people.map(personKey));
+    const list =
+      document.activeElement === pplInput && state.people.length < PEOPLE_MAX
+        ? knownPeople()
+            .filter((p) => !mine.has(p.key) && (!q || p.key.includes(q)))
+            .slice(0, 8)
+        : [];
+    pplSuggest.hidden = !list.length;
+    pplSuggest.innerHTML = list.length
+      ? `<small>${esc(t('ppl.used'))}</small>${list.map((p) => personChip(p.name, '', 'tag', `data-psugg="${esc(p.name)}"`, 'button')).join('')}`
+      : '';
+  };
+  const commitPerson = () => {
+    const v = pplInput.value;
+    pplInput.value = '';
+    if (v.trim()) addPerson(v);
+    renderPplSuggest();
+  };
+  const renderFav = () => {
+    favBtn.classList.toggle('on', state.fav);
+    favBtn.setAttribute('aria-pressed', String(state.fav));
+    favBtn.setAttribute('aria-label', t(state.fav ? 'fav.remove' : 'fav.add'));
+  };
+
   // ---------- font / size panel above the toolbar ----------
   let panelKind = null;
   const closePanel = () => {
@@ -248,7 +313,7 @@ export function renderEntry(root, app, date) {
     const text = editor.getText({ blockSeparator: '\n' });
     const isNew = !state.existed;
     saving = saving.then(() =>
-      saveEntry(book.id, date, { title: state.title.trim(), mood: state.mood, tags: state.tags, content, text, bg: state.bg, stickers: state.stickers, place: state.place, weather: state.weather }),
+      saveEntry(book.id, date, { title: state.title.trim(), mood: state.mood, tags: state.tags, people: state.people, fav: state.fav, content, text, bg: state.bg, stickers: state.stickers, place: state.place, weather: state.weather }),
     );
     await saving;
     state.existed = true;
@@ -272,6 +337,8 @@ export function renderEntry(root, app, date) {
       state.title = meta.title || '';
       state.mood = meta.mood;
       state.tags = meta.tags || [];
+      state.people = meta.people || [];
+      state.fav = !!meta.fav;
       state.bg = body?.bg || null;
       state.content = body?.content || null;
       state.stickers = body?.stickers || [];
@@ -284,6 +351,8 @@ export function renderEntry(root, app, date) {
     renderMood();
     renderBg();
     renderTags();
+    renderPeople();
+    renderFav();
     renderWx();
     stickers.set(state.stickers);
     state.stickers = stickers.get();
@@ -302,6 +371,7 @@ export function renderEntry(root, app, date) {
     });
     editor.on('focus', () => {
       suggestEl.hidden = true;
+      pplSuggest.hidden = true;
     });
     renderTools();
     renderChip();
@@ -607,7 +677,7 @@ export function renderEntry(root, app, date) {
   // ---------- events ----------
   view.addEventListener('pointerdown', (e) => {
     // keep the editor / tag box focused (and the phone keyboard open) when tapping these
-    if (e.target.closest('.toolbar button, [data-sugg], [data-untag]')) e.preventDefault();
+    if (e.target.closest('.toolbar button, [data-sugg], [data-untag], [data-psugg], [data-unperson]')) e.preventDefault();
   });
   view.addEventListener('click', (e) => {
     const lang = e.target.closest('[data-lang]');
@@ -636,12 +706,27 @@ export function renderEntry(root, app, date) {
       addTag(sg.dataset.sugg);
       return renderSuggest();
     }
-    if (e.target.closest('.tag-field') && !tagInput.disabled) tagInput.focus();
+    const unp = e.target.closest('[data-unperson]');
+    if (unp) return removePerson(unp.dataset.unperson);
+    const ps = e.target.closest('[data-psugg]');
+    if (ps) {
+      pplInput.value = '';
+      addPerson(ps.dataset.psugg);
+      return renderPplSuggest();
+    }
+    const field = e.target.closest('.tag-field');
+    const fieldInput = field?.querySelector('input');
+    if (fieldInput && !fieldInput.disabled) fieldInput.focus();
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     if (act !== 'font' && act !== 'size' && panelKind) closePanel();
     if (act === 'back') app.go('#/');
     if (act === 'del') deletePage();
+    if (act === 'fav') {
+      state.fav = !state.fav;
+      renderFav();
+      changed();
+    }
     if (act === 'mood') moodSheet();
     if (act === 'bg') bgSheet();
     if (act === 'wx') weatherSheet();
@@ -690,6 +775,28 @@ export function renderEntry(root, app, date) {
     }
   });
   tagInput.addEventListener('focus', renderSuggest);
+  // people box: Enter or comma finishes a name (names may have spaces); Backspace in an empty box takes the last one off
+  pplInput.addEventListener('input', () => {
+    const parts = pplInput.value.split(/[,;\n]+/);
+    if (parts.length > 1) {
+      pplInput.value = parts.pop();
+      for (const x of parts) addPerson(x);
+    }
+    renderPplSuggest();
+  });
+  pplInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitPerson();
+    } else if (e.key === 'Backspace' && !pplInput.value && state.people.length) {
+      removePerson(personKey(state.people[state.people.length - 1]));
+    }
+  });
+  pplInput.addEventListener('focus', renderPplSuggest);
+  pplInput.addEventListener('blur', () => {
+    commitPerson();
+    pplSuggest.hidden = true;
+  });
   tagInput.addEventListener('blur', () => {
     commitInput();
     suggestEl.hidden = true;
@@ -708,6 +815,7 @@ export function renderEntry(root, app, date) {
     window.removeEventListener('resize', autosize);
     voice?.stop();
     if (tagInput.value.trim()) commitInput();
+    if (pplInput.value.trim()) commitPerson();
     if (alive) {
       save.flush();
       await saving;

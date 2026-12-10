@@ -96,6 +96,77 @@ export function cleanTags(list) {
   }
   return out.slice(0, TAG_MAX);
 }
+// ---------- people on a page ----------
+// Names as the person typed them ("Ayu", "Tante Ani"); one person = one key (case and accents ignored).
+export const PEOPLE_MAX = 20;
+export const personKey = (name) =>
+  (name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+export function cleanPerson(raw) {
+  return (typeof raw === 'string' ? raw : '')
+    .replace(/^@+/, '')
+    .replace(/[^\p{L}\p{N}\p{Emoji_Presentation}\s.'’-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40)
+    .trim();
+}
+export function cleanPeople(list) {
+  const out = [];
+  const seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const c = cleanPerson(x);
+    const k = personKey(c);
+    if (!c || seen.has(k)) continue;
+    seen.add(k);
+    out.push(c);
+  }
+  return out.slice(0, PEOPLE_MAX);
+}
+// Everyone written about: key -> { key, name, count, first, last, ids } (the newest spelling is shown)
+export function peopleIndex(list) {
+  const map = new Map();
+  const sorted = [...list].filter((e) => !e.deleted).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const e of sorted) {
+    for (const name of e.people || []) {
+      const key = personKey(name);
+      if (!key) continue;
+      let p = map.get(key);
+      if (!p) map.set(key, (p = { key, name, count: 0, first: e.date, last: e.date, ids: [] }));
+      p.name = name;
+      p.count++;
+      p.last = e.date;
+      p.ids.push(e.id);
+    }
+  }
+  return map;
+}
+// people sorted for lists: most pages first, then most recent
+export const peopleRanked = (index) => [...index.values()].sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || a.name.localeCompare(b.name));
+// a colour of their own for each person's badge (a well-mixed hash, so "Ayu" and "Ayu L" differ)
+export function personHue(key) {
+  let h = 2166136261;
+  for (const ch of key || '') {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  h = Math.imul(h, 3266489909);
+  h ^= h >>> 16;
+  return (h >>> 0) % 360;
+}
+export function initials(name) {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  const first = (w) => [...w][0] || '';
+  return (first(parts[0] || '') + (parts.length > 1 ? first(parts[parts.length - 1]) : '')).toUpperCase();
+}
+
 // Stickers on a page: { id, v, x, y, s, r }. x, y (centre) and s (width) are in page-width units so a
 // page looks the same on any screen; r is degrees. v is an emoji or a tape id like 'tape:pink'.
 export const STICKER_MAX = 30;

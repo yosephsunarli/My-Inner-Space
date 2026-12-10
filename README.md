@@ -8,7 +8,7 @@ yang sudah ada tidak hilang. File cadangan lama tetap bisa dipulihkan.)
 Diari harian mobile-first, tanpa iklan dan tanpa langganan. Catatan disimpan di HP (offline) dan
 disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada server/database sendiri).
 
-## Fitur v0.8
+## Fitur v0.9
 
 - Kalender bulanan, emoji mood tampil di tiap tanggal; tanggal yang ditulis tanpa mood dapat tanda pena kecil
   (geser kiri/kanan, panah, atau ketuk nama bulan buat pemilih bulan & tahun)
@@ -54,7 +54,19 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Kolom tag sendiri di bawah judul (kayak tag di blog/forum): ketik kata lalu Enter, koma, atau spasi;
   muncul saran dari tag yang pernah dipakai; maksimal 10 tag per catatan. Semua tag ada di tab Cari
   (ketuk buat lihat catatannya), atau cari `#liburan`
-- Cari kata di semua buku
+- **Orang**: kolom sendiri di bawah tag ("Sama siapa?"). Ketik nama lalu Enter atau koma (nama boleh pakai spasi,
+  misal "Tante Ani"); muncul saran dari orang yang pernah ditulis, dan ejaan yang udah dipakai ikut ("ayu" jadi "Ayu").
+  Tiap orang dapat bulatan inisial dengan warnanya sendiri. Maks 20 orang per catatan. Satu orang = satu nama
+  tanpa beda huruf besar/kecil/aksen (`Zoë` = `zoe`)
+- **Favorit**: bintang di sebelah judul. Catatan favorit dapat bintang kecil di pojok tanggal kalender, di kartu
+  catatan, kartu Kenangan, dan hasil cari
+- Cari kata di semua buku, `#tag`, atau `@orang` (`@tanteani` atau `@tante` juga ketemu); nama orang juga
+  ikut dicari pas ngetik kata biasa. Di bawah kotak cari ada baris yang bisa digeser: **★ Favorit** lalu semua
+  orang (paling sering ditulis duluan). Ketuk orang → kartu orang itu: berapa catatan, sejak kapan, mood yang
+  paling sering pas bareng dia, dan tombol pensil buat ganti nama (sekaligus di semua catatan; kalau namanya
+  sama dengan orang lain, dua-duanya digabung). Tombol kembali di HP balik ke pencarian yang sama
+- Halaman Mood: kartu "Orang di bulan ini" (siapa aja yang ditulis bulan itu + mood yang paling sering bareng
+  dia); ketuk buat buka catatan-catatannya
 - Kenangan (seminggu / sebulan / 6 bulan / N tahun lalu, plus kenangan acak) dan streak menulis
 - Halaman Mood: jumlah tiap mood, grafik naik-turun, "setahun dalam warna"; bulan dipilih pakai panah
   atau ketuk nama bulan buat buka pemilih bulan & tahun
@@ -138,7 +150,7 @@ GitHub → `yosephsunarli/My-Inner-Space`, branch `main`.
 ## Struktur
 
 ```
-src/main.js          kerangka app, router (#/, #/tulis/YYYY-MM-DD, #/cari, #/mood, #/atur), kunci, sinkron
+src/main.js          kerangka app, router (#/, #/tulis/YYYY-MM-DD, #/cari?q=&p=orang&fav=1, #/mood, #/atur), kunci, sinkron
 src/store.js         IndexedDB + indeks di memori
 src/sync.js          algoritma sinkron (murni, dites di tests/sync.test.mjs) + pengatur status
 src/drive.js         klien Google Drive v3 (appDataFolder, multipart/resumable upload)

@@ -1,9 +1,9 @@
 // Mood page: numbers for the month, mood counts, the mood line, and a year in colour.
-import { h, esc, dateStr, daysInMonth, monthName, monthShort, todayStr, streaks, formatShort, parseDate, dayName } from '../util.js';
+import { h, esc, dateStr, daysInMonth, monthName, monthShort, todayStr, streaks, formatShort, parseDate, dayName, peopleIndex, peopleRanked, personKey } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { MOODS, moodOf, scoreLabel } from '../moods.js';
 import { entriesOfBook, allEntries, getBook } from '../store.js';
-import { icon, monthPicker } from '../ui.js';
+import { icon, monthPicker, avatar } from '../ui.js';
 
 const SCORE_EMOJI = ['', '😭', '😔', '😐', '😄', '🤩'];
 
@@ -29,6 +29,7 @@ export function renderStats(root, app) {
     counts.sort((a, b) => b.n - a.n);
     const top = counts[0];
     const avg = withMood.length ? withMood.reduce((s, e) => s + moodOf(e.mood).score, 0) / withMood.length : null;
+    const people = peopleRanked(peopleIndex(monthList)).slice(0, 8);
 
     view.innerHTML = `
       <h1 class="page-title">${esc(t('tab.mood'))}</h1>
@@ -61,6 +62,8 @@ export function renderStats(root, app) {
         }
       </section>
 
+      ${people.length ? peopleCard(people, monthList) : ''}
+
       <section class="card">
         <h2 class="card-title">${t('stats.line')} ${avg ? `<small>${t('stats.avg')} ${SCORE_EMOJI[Math.round(avg)]} ${esc(scoreLabel(Math.round(avg)).toLowerCase())}</small>` : ''}</h2>
         <div class="line-wrap">${withMood.length ? lineChart(y, m0, withMood) : `<p class="empty">${t('stats.lineEmpty')}</p>`}</div>
@@ -82,6 +85,17 @@ export function renderStats(root, app) {
           .map((s) => `<span><i class="lg-sw" style="background:var(--mood-${s})"></i>${scoreLabel(s)}</span>`)
           .join('')}<span><i class="lg-sw empty"></i>${t('stats.empty')}</span></div>
       </section>`;
+  }
+
+  // who you wrote about this month, and the mood you were in most on those pages
+  function peopleCard(people, monthList) {
+    const rows = people.map((p) => {
+      const counts = new Map();
+      for (const e of monthList) if (moodOf(e.mood) && (e.people || []).some((x) => personKey(x) === p.key)) counts.set(e.mood, (counts.get(e.mood) || 0) + 1);
+      const top = moodOf([...counts].sort((a, b) => b[1] - a[1])[0]?.[0]);
+      return `<button class="ppl-row" data-act="person" data-key="${esc(p.key)}">${avatar(p.name)}<span class="pr-name">${esc(p.name)}</span>${top ? `<span class="pr-mood" title="${esc(t('ppl.moodWith', top.label.toLowerCase()))}">${top.emoji}</span>` : ''}<span class="pr-n">${esc(t('ppl.pages', p.count))}</span></button>`;
+    });
+    return `<section class="card"><h2 class="card-title">${t('ppl.month')}</h2><div class="ppl-list">${rows.join('')}</div></section>`;
   }
 
   function lineChart(y, m0, items) {
@@ -210,6 +224,7 @@ export function renderStats(root, app) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     hideTip();
+    if (act === 'person') return app.go(`#/cari?p=${encodeURIComponent(e.target.closest('[data-key]').dataset.key)}`);
     if (act === 'pick') {
       const first = allEntries().reduce((a, x) => (x.date < a ? x.date : a), today);
       return monthPicker({

@@ -27,9 +27,9 @@ export function renderHome(root, app) {
       const e = byDate.get(ds);
       const mood = e && moodOf(e.mood);
       const cls = ['cell', ds === today && 'today', e && 'has', ds > today && 'future', new Date(y, m0, d).getDay() === 0 && 'sun'].filter(Boolean).join(' ');
-      const label = `${d} ${monthName(m0)}${e ? `, ${e.title || t('home.hasNote')}${mood ? ', ' + t('home.moodIs', mood.label) : ''}` : ''}`;
+      const label = `${d} ${monthName(m0)}${e ? `, ${e.title || t('home.hasNote')}${mood ? ', ' + t('home.moodIs', mood.label) : ''}${e.fav ? ', ' + t('fav.is') : ''}` : ''}`;
       cells += `<button class="${cls}" data-date="${ds}" ${ds > today ? 'disabled' : ''} aria-label="${esc(label)}">
-        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon('pen', 'cpen') : ''}</button>`;
+        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon('pen', 'cpen') : ''}${e?.fav ? icon('star', 'cfav') : ''}</button>`;
     }
 
     // streak counts days with a page in any book
@@ -87,7 +87,7 @@ export function renderHome(root, app) {
     const mood = moodOf(e.mood);
     return `<button class="mem-card" data-date="${e.date}">
       <span class="mem-label">${esc(label)} · ${esc(formatShort(e.date))}${e.weather || e.place?.name ? ` · ${esc(weatherLine(e.place, e.weather))}` : ''}</span>
-      <span class="mem-title">${mood ? mood.emoji + ' ' : ''}${esc(e.title || t('common.untitled'))}</span>
+      <span class="mem-title">${mood ? mood.emoji + ' ' : ''}${esc(e.title || t('common.untitled'))}${e.fav ? icon('star', 'mem-fav') : ''}</span>
       <span class="mem-snip">${esc(snippet(e.text, 110))}</span></button>`;
   }
 
@@ -98,7 +98,7 @@ export function renderHome(root, app) {
       <span class="ec-date"><b>${d.getDate()}</b><small>${dayShort(d.getDay())}</small></span>
       <span class="ec-main"><span class="ec-title">${esc(e.title || t('common.untitled'))}</span>
       <span class="ec-snip">${esc(snippet(e.text, 90)) || `<i>${t('home.onlyPhoto')}</i>`}</span></span>
-      <span class="ec-side">${mood ? `<span class="ec-mood" title="${esc(mood.label)}">${mood.emoji}</span>` : ''}${e.hasImage ? icon('image', 'ec-img') : ''}${e.hasAudio ? icon('wave', 'ec-img') : ''}${e.media?.length ? icon('video', 'ec-img') : ''}</span>
+      <span class="ec-side">${e.fav ? icon('star', 'ec-fav') : ''}${mood ? `<span class="ec-mood" title="${esc(mood.label)}">${mood.emoji}</span>` : ''}${e.hasImage ? icon('image', 'ec-img') : ''}${e.hasAudio ? icon('wave', 'ec-img') : ''}${e.media?.length ? icon('video', 'ec-img') : ''}</span>
     </button>`;
   }
 

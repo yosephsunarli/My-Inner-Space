@@ -1,5 +1,5 @@
 // UI helpers: icons, bottom sheets, confirm, toast.
-import { h, esc } from './util.js';
+import { h, esc, personKey, personHue, initials } from './util.js';
 import { t, getLang } from './i18n.js';
 
 const P = {
@@ -43,6 +43,8 @@ const P = {
   type: '<path d="M4 18.5 8.5 6h1L14 18.5M5.6 14.5h6.8"/><path d="M15.5 11.2a2.6 2.6 0 0 1 4.6 1.6v5.7M20.1 15c-3.5-.6-5.1.4-5.1 2 0 1 .8 1.7 1.9 1.7 1.6 0 3.2-1.2 3.2-3.2"/>',
   gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5C6.5 9 12 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5C17.5 9 12 9 12 9z"/>',
   size: '<path d="M3.5 7.5V5.5h10v2M8.5 5.5V19M6.5 19h4"/><path d="M14.5 12.5V11h6.5v1.5M17.75 11v8M16.25 19h3"/>',
+  user: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20.5a7 7 0 0 1 14 0"/>',
+  star: '<path d="M12 3.6l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.9l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z"/>',
   hash: '<path d="M9.5 4 8 20M16 4l-1.5 16M5 9h15M4 15h15"/>',
   cloudsun: '<path d="M8 4.5v1.2M3.9 6.2l.9.9M2.5 10.5h1.2M12.1 7.1l.9-.9"/><path d="M5.6 12.6a3.5 3.5 0 1 1 6.2-3.2"/><path d="M8.5 19.5h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.2A3 3 0 0 0 8.5 19.5z"/>',
   pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
@@ -220,6 +222,14 @@ export function promptSheet({ title, label, value = '', ok = t('common.save'), p
     form.querySelector('[data-a=no]').addEventListener('click', () => s.close());
   });
 }
+
+// ---------- people ----------
+// A person chip: a round badge with their initials in a colour of their own, then the name.
+export function personChip(name, extra = '', cls = 'tag', attrs = '', tag = 'span') {
+  const key = personKey(name);
+  return `<${tag} class="${cls} pchip" style="--ph:${personHue(key)}" ${attrs}>${avatar(name)}<span class="pc-name">${esc(name)}</span>${extra}</${tag}>`;
+}
+export const avatar = (name, cls = '') => `<span class="pav ${cls}" style="--ph:${personHue(personKey(name))}" aria-hidden="true">${esc(initials(name))}</span>`;
 
 // ---------- toast ----------
 let toastEl = null;

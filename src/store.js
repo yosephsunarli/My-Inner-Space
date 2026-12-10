@@ -3,7 +3,7 @@
 //
 // stores:
 //   books    { id, name, color, cover, bg, auto, createdAt, updatedAt, deleted }   (cover: see cover.js)
-//   entries  { id, bookId, date, title, mood, text, tags, place, weather, words, hasImage, hasAudio, createdAt, updatedAt,
+//   entries  { id, bookId, date, title, mood, text, tags, people, fav, place, weather, words, hasImage, hasAudio, createdAt, updatedAt,
 //              dirty, deleted, driveId, syncedU }      (small: kept in memory for calendar/search/stats)
 //              tags = what the user put in the page's tag field (cleaned, see util.cleanTags)
 //   bodies   { id, content, bg, stickers }             (editor JSON incl. images + audio: loaded on demand;
@@ -12,7 +12,7 @@
 //              them (a "video" node in the content names its media id; entries list them in meta.media)
 //   meta     key/value
 import { openDB } from 'idb';
-import { uid, extractTags, cleanTags, countWords, cleanStickers } from './util.js';
+import { uid, extractTags, cleanTags, countWords, cleanStickers, cleanPeople, cleanPerson, personKey } from './util.js';
 import { DEFAULT_BG, BOOK_COLORS } from './backgrounds.js';
 import { DEFAULT_COVER } from './cover.js';
 import { t } from './i18n.js';
@@ -142,7 +142,7 @@ export function mediaIn(content) {
 }
 
 // Save (create or replace) the entry for one book + date.
-export async function saveEntry(bookId, date, { title, mood, tags = [], content, text, bg, stickers, place, weather }) {
+export async function saveEntry(bookId, date, { title, mood, tags = [], content, text, bg, stickers, place, weather, people = [], fav = false }) {
   const id = entryId(bookId, date);
   const prev = entries.get(id);
   const now = Math.max(Date.now(), (prev?.updatedAt || 0) + 1);
@@ -154,6 +154,8 @@ export async function saveEntry(bookId, date, { title, mood, tags = [], content,
     mood: mood || null,
     text: text || '',
     tags: cleanTags(tags),
+    people: cleanPeople(people),
+    fav: !!fav,
     place: cleanPlace(place),
     weather: cleanWeather(weather),
     words: countWords(text),
@@ -176,6 +178,31 @@ export async function saveEntry(bookId, date, { title, mood, tags = [], content,
   if (book?.auto) await updateBook(bookId, {}); // the default book is now "real" (see sync)
   emit({ entry: id });
   return meta;
+}
+
+// A person's new name on every page that has them ("Mama" -> "Ibu"); joins two people when the new
+// name is already used. Returns how many pages changed.
+export async function renamePerson(fromKey, toName) {
+  const name = cleanPerson(toName);
+  if (!name) return 0;
+  const now = Date.now();
+  const tx = db.transaction('entries', 'readwrite');
+  let n = 0;
+  for (const e of [...entries.values()]) {
+    if (e.deleted || !(e.people || []).some((p) => personKey(p) === fromKey)) continue;
+    const next = {
+      ...e,
+      people: cleanPeople(e.people.map((p) => (personKey(p) === fromKey ? name : p))),
+      updatedAt: Math.max(now, (e.updatedAt || 0) + 1),
+      dirty: true,
+    };
+    tx.store.put(next);
+    entries.set(e.id, next);
+    n++;
+  }
+  await tx.done;
+  if (n) emit({ entry: '*' });
+  return n;
 }
 
 export async function deleteEntry(id, { silent = false } = {}) {
@@ -248,7 +275,7 @@ export async function importAll(data) {
     const cur = entries.get(meta.id);
     if (cur && !cur.deleted && cur.updatedAt >= meta.updatedAt) continue;
     const tags = meta.tags || extractTags(`${meta.title || ''}\n${meta.text || ''}`); // backups from before the tag field
-    await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, place: meta.place, weather: meta.weather });
+    await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, place: meta.place, weather: meta.weather, people: meta.people, fav: meta.fav });
     ne++;
   }
   emit({ books: true, entry: '*' });
@@ -344,6 +371,8 @@ export const syncAdapter = {
       media: m.media ?? mediaIn(payload.body?.content),
       place: cleanPlace(m.place),
       weather: cleanWeather(m.weather),
+      people: cleanPeople(m.people),
+      fav: !!m.fav,
       dirty: false,
       deleted: false,
       driveId,

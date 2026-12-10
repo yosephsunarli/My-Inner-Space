@@ -248,7 +248,7 @@ async function doRoute() {
     app.month = date.slice(0, 7);
     current = { name, cleanup: renderEntry(main, app, date) };
   } else if (name === 'cari') {
-    renderSearch(main, app, params.get('q') || '');
+    renderSearch(main, app, params.get('q') || '', { person: params.get('p'), fav: params.get('fav') === '1' });
     current = { name };
   } else if (name === 'mood') {
     const v = renderStats(main, app);
