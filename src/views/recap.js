@@ -6,7 +6,7 @@ import { t, locale } from '../i18n.js';
 import { MOODS, moodOf } from '../moods.js';
 import { weatherKind } from '../weather.js';
 import { allEntries, getBook, getBody } from '../store.js';
-import { chapterList, imagesIn } from './chapter.js';
+import { chapterList, photosOf } from './chapter.js';
 import { letterList } from './letters.js';
 import { icon, avatar, toast } from '../ui.js';
 
@@ -351,7 +351,7 @@ export function renderRecap(root, app, year) {
     for (const e of pick) {
       const body = await getBody(e.id);
       if (!alive) return;
-      const src = imagesIn(body?.content)[0];
+      const src = photosOf(body)[0];
       if (!src) continue;
       const img = h('<img alt="" loading="lazy">');
       img.src = src;

@@ -1371,6 +1371,7 @@ a.btn { text-decoration: none; }
   :root { --side: 228px; --wide: 1240px; --tabbar-h: 0px; --edge: max(0px, calc(50% - var(--wide) / 2)); }
   .shell { max-width: var(--wide); padding-left: var(--side); }
   .appbar { padding: 14px 28px 10px; }
+  .install-bar { margin: 2px 28px 6px; }
   .main { padding: 8px 28px 80px; }
 
   /* side menu */
@@ -1430,6 +1431,7 @@ a.btn { text-decoration: none; }
   :root { --side: 76px; }
   .appbar { padding-inline: 20px; }
   .main { padding-inline: 20px; }
+  .install-bar { margin-inline: 20px; }
   .tabbar, .shell[data-view='tulis'] .tabbar { align-items: center; padding: 18px 10px; }
   .tb-brand { padding: 0 0 18px; gap: 0; font-size: 0; }
   .tabbar a { width: 52px; padding: 0; justify-content: center; }
@@ -1455,7 +1457,8 @@ a.btn { text-decoration: none; }
   .side-cal { padding: 10px 8px 8px; }
   .side-cal .cal-title { font-size: 1.5rem; min-height: 40px; display: flex; align-items: center; gap: 6px; }
   .side-cal .cal-title span { color: var(--accent); }
-  .side-cal .cell.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+  /* the open day is a fill, so it never draws a second ring over today's circle */
+  .side-cal .cell.sel { background: color-mix(in srgb, var(--accent) 26%, transparent); }
   .side-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
   .sl-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); text-align: left; }
   .sl-row:hover { box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }

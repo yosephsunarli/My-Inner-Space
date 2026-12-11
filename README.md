@@ -78,7 +78,7 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Kunci PIN 4 angka (cuma di HP itu; mengunci layar, **bukan** enkripsi)
 - Tema terang/gelap, unduh/pulihkan cadangan `.json`
 - Bisa di-install ke layar utama (PWA) dan dibuka offline. Di browser yang bisa install (Chrome, Edge, Samsung Internet)
-  muncul bar "Pasang" di layar pertama (× buat sembunyiin) dan kartu Aplikasi di Atur, yang buka prompt install
+  muncul bar "Pasang" di semua layar kecuali halaman nulis & rekap (× buat sembunyiin selamanya) dan kartu Aplikasi di Atur, yang buka prompt install
   bawaan browser; di iPhone/iPad tombolnya nunjukin langkah Bagikan → Tambah ke Layar Utama. Kalau di-install,
   tarik-ke-bawah buat refresh dimatikan
 - Tombol back HP kayak app biasa: dari tab mana pun balik ke layar pertama (Kalender atau Rak, sesuai Atur →
@@ -101,7 +101,7 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   dengan animasi amplop. Draf surat yang belum disegel disimpan di HP
 - **Rekap tahunan** (tab Mood): tahun ini mulai 1 Desember, tahun-tahun lalu kapan aja. Kartu-kartu yang bisa
   digeser (atau ketuk kanan/kiri): jumlah halaman & hari, kata + halaman terpanjang, ritme per bulan + rekor
-  beruntun, mood, orang, tag, tempat & cuaca, foto, favorit, mimpi, bab & surat. Semua dihitung di HP, tanpa AI.
+  beruntun, mood, orang, tag, tempat & cuaca, foto (foto yang ditempel di halaman), favorit, mimpi, bab & surat. Semua dihitung di HP, tanpa AI.
   "Bagikan gambar" bikin satu gambar ringkasan (angka + mood, tanpa nama orang/tag)
 - Atur → **Traktir kopi** (Ko-fi) di bawah versi
 - **Tampilan lebar** (tablet landscape & PC, mulai 900 px lebar dan 560 px tinggi; HP yang dimiringin tetap tampilan HP):

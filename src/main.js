@@ -161,14 +161,15 @@ function renderShellText() {
 }
 
 // ---------------- install as an app ----------------
-// A slim bar on the first screen while the browser can install the app; × hides it for good
-// (Atur keeps a button).
+// A slim bar on every screen while the browser can install the app, except the writing page and
+// the full-screen recap (it would push the paper down while typing); × hides it for good (Atur keeps a button).
+const NO_INSTALL_BAR = new Set(['tulis', 'rekap']);
 const installBar = shell.querySelector('.install-bar');
 function renderInstallBar() {
   installBar.querySelector('.ib-text').textContent = t('inst.bar');
   installBar.querySelector('.ib-go').textContent = t('inst.go');
   installBar.querySelector('.ib-x').setAttribute('aria-label', t('inst.hide'));
-  installBar.hidden = !(canInstall() && !localStorage.getItem('lembar.installHide') && current?.name === homeView());
+  installBar.hidden = !(canInstall() && !localStorage.getItem('lembar.installHide') && current && !NO_INSTALL_BAR.has(current.name));
 }
 installBar.addEventListener('click', (e) => {
   if (e.target.closest('.ib-go')) app.install();

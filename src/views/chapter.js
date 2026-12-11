@@ -47,6 +47,12 @@ export const inChapter = (ch, date) => date.slice(0, 7) >= ch.start && date.slic
 export const pagesOf = (ch) => allEntries().filter((e) => inChapter(ch, e.date)).sort((a, b) => a.date.localeCompare(b.date));
 
 // all image sources in a page's editor JSON
+// every photo on a page: the photos pinned on it (what the photo button, paste and drop add) and,
+// from older pages, pictures inside the text
+export function photosOf(body) {
+  const pinned = (body?.stickers || []).filter((x) => x?.v === 'photo' && x.src).map((x) => x.src);
+  return [...pinned, ...imagesIn(body?.content)];
+}
 export function imagesIn(content, out = []) {
   if (!content || typeof content !== 'object') return out;
   if (content.type === 'image' && content.attrs?.src) out.push(content.attrs.src);
@@ -321,7 +327,7 @@ export function renderChapter(root, app, id) {
       if (!e.hasImage) continue;
       const body = await getBody(e.id);
       if (!alive || run !== photoRun) return;
-      for (const src of imagesIn(body?.content)) {
+      for (const src of photosOf(body)) {
         const b = h(`<button class="ch-photo" data-book="${e.bookId}" data-date="${e.date}" aria-label="${esc(formatShort(e.date))}"><img alt="" loading="lazy"></button>`);
         b.querySelector('img').src = src;
         box.appendChild(b);
