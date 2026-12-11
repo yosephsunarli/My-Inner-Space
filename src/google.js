@@ -17,7 +17,12 @@ const SEAL_KEY = 'lembar.gseal';
 let gisPromise = null;
 let token = readToken();
 let helperReady = null; // Promise<boolean>
+let helperKnown = false; // the answer above has arrived
 let refreshing = null;
+const GIS_URL = 'https://accounts.google.com/gsi/client';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// a sync or sign-in that failed because the line is bad, not because access was taken away
+const netError = (msg) => Object.assign(new Error(msg), { network: true });
 
 function readToken() {
   try {
@@ -52,7 +57,10 @@ function useHelper() {
   if (!AUTH_URL) return Promise.resolve(false);
   helperReady ||= fetch(AUTH_URL, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : { ready: false }))
-    .then((d) => !!d.ready)
+    .then((d) => {
+      helperKnown = true;
+      return !!d.ready;
+    })
     .catch(() => {
       helperReady = null; // offline: ask again next time
       return false;
@@ -81,22 +89,63 @@ export function prepare() {
   loadGis().catch(() => {});
 }
 
-export function loadGis() {
-  if (!gisPromise) {
-    gisPromise = new Promise((resolve, reject) => {
-      if (window.google?.accounts?.oauth2) return resolve();
-      const s = document.createElement('script');
-      s.src = 'https://accounts.google.com/gsi/client';
-      s.async = true;
-      s.onload = () => resolve();
-      s.onerror = () => {
-        gisPromise = null;
-        reject(new Error(t('g.loadFail')));
-      };
-      document.head.appendChild(s);
-    });
+export const gisReady = () => !!window.google?.accounts?.oauth2;
+
+function addGisScript() {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = GIS_URL;
+    s.async = true;
+    s.onload = () => (gisReady() ? resolve() : reject(new Error('gis-empty')));
+    s.onerror = () => {
+      s.remove();
+      reject(new Error('gis-error'));
+    };
+    document.head.appendChild(s);
+  });
+}
+// After the script failed 3 times: no internet, a line too bad to reach Google, or Google is reachable
+// but only its sign-in script is refused (an ad blocker, Brave Shields, a filtering DNS).
+async function whyGisFailed() {
+  if (!navigator.onLine) return t('g.loadOffline');
+  try {
+    await Promise.race([fetch('https://www.google.com/generate_204', { mode: 'no-cors', cache: 'no-store' }), sleep(8000).then(() => Promise.reject(new Error('slow')))]);
+    return t('g.loadBlocked');
+  } catch {
+    return t('g.loadFail');
   }
+}
+// Google's sign-in script. A slow or shaky line often loses one try, so it gets three.
+export function loadGis() {
+  if (gisReady()) return Promise.resolve();
+  gisPromise ||= (async () => {
+    try {
+      for (let i = 0; i < 3; i++) {
+        try {
+          return await addGisScript();
+        } catch {
+          if (gisReady()) return; // an earlier, slower try finished after all
+          if (i < 2) await sleep(1500 * (i + 1));
+        }
+      }
+      throw new Error(await whyGisFailed());
+    } finally {
+      gisPromise = null; // loaded (gisReady() answers from now on), or the next tap tries again
+    }
+  })();
   return gisPromise;
+}
+
+// A sign-in button shows a small spinner in place of the G until Google's script is here, so the
+// tap can open Google's window at once.
+export function armSignIn(root) {
+  if (!CLIENT_ID || !root) return;
+  prepare();
+  if (gisReady()) return;
+  const btns = [...root.querySelectorAll('.btn.google')];
+  btns.forEach((b) => b.classList.add('warming'));
+  const done = () => btns.forEach((b) => b.classList.remove('warming'));
+  loadGis().then(done, done);
 }
 
 // Google's popup for the code flow; resolves with a one-time code for the helper
@@ -160,7 +209,12 @@ function requestToken({ prompt, hint }) {
 // Must be called from a click/tap handler (browsers block popups otherwise).
 export async function connect() {
   if (!CLIENT_ID) throw new Error(t('g.noClient'));
+  // a browser lets a tap open a window only for a moment (about 1 s on iPhone, 5 s elsewhere): when
+  // Google had to be fetched first and that took long, ask for one more tap instead of a blocked window
+  const warm = gisReady() && (helperKnown || !AUTH_URL);
+  const started = Date.now();
   const [, viaHelper] = await Promise.all([loadGis(), useHelper()]);
+  if (!warm && Date.now() - started > 1200) throw new Error(t('g.tapAgain'));
   let acc = viaHelper ? await signInWithHelper() : null;
   const tok = viaHelper ? token.t : await requestToken({ prompt: 'consent' });
   if (!acc?.email) {
@@ -177,16 +231,15 @@ export async function getToken({ interactive = false } = {}) {
   if (hasToken()) return token.t;
   if (!isConnected() || !CLIENT_ID) return null;
   if (sealed() && AUTH_URL) {
-    refreshing ||= helper({ action: 'refresh', seal: sealed() })
-      .then((r) => keepToken(r.access_token, r.expires_in))
-      .catch((e) => {
-        if (e.status === 401) localStorage.removeItem(SEAL_KEY); // access was removed: sign in again with a tap
-        return null;
-      })
-      .finally(() => {
-        refreshing = null;
-      });
+    refreshing ||= renewWithSeal().finally(() => {
+      refreshing = null;
+    });
     const fresh = await refreshing;
+    if (fresh?.network) {
+      // the line is bad, the sign-in is fine: no Google window, just say so (a tap tries again)
+      if (interactive) throw netError(t('g.slowSync'));
+      return null;
+    }
     if (fresh) return fresh;
   }
   if (!interactive) return null;
@@ -197,6 +250,26 @@ export async function getToken({ interactive = false } = {}) {
     return token.t;
   }
   return requestToken({ prompt: '', hint: account()?.email });
+}
+
+// A new access token from the sealed refresh token; a lost request is tried once more.
+// Returns the token, null when access was taken away (sign in again), or { network: true }.
+async function renewWithSeal() {
+  for (let i = 0; i < 2; i++) {
+    try {
+      const r = await helper({ action: 'refresh', seal: sealed() });
+      return keepToken(r.access_token, r.expires_in);
+    } catch (e) {
+      if (e.status === 401) {
+        localStorage.removeItem(SEAL_KEY); // access was removed: sign in again with a tap
+        return null;
+      }
+      // no answer at all, or Netlify timed out: a bad line; anything else means the helper itself is off
+      if (e.status && e.status !== 502 && e.status !== 504) return null;
+      if (i === 0) await sleep(1500);
+    }
+  }
+  return { network: true };
 }
 
 // Confirms the person at the screen can sign in to the same Google account (used by "Lupa PIN").

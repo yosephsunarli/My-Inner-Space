@@ -224,6 +224,7 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
       token = await auth.getToken({ interactive });
     } catch (e) {
       console.warn('token', e);
+      if (e?.network) return set(isOnline() ? 'error' : 'offline', e); // a bad line, the sign-in is fine
     }
     if (!token) return set('needs-tap');
     set('syncing');

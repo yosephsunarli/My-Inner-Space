@@ -457,7 +457,11 @@ export const S = {
   'backup.notLembar': ['Ini bukan file cadangan My Inner Space.', 'This is not a My Inner Space backup file.'],
 
   // ---- Google
-  'g.loadFail': ['Gagal memuat Google. Cek koneksi internet.', 'Could not load Google. Check your internet connection.'],
+  'g.loadFail': ['Google belum kebuka, koneksinya lagi lambat. Coba lagi sebentar.', 'Google didn’t load; the connection is slow. Try again in a moment.'],
+  'g.loadOffline': ['Lagi offline. Sambungkan internet dulu, lalu coba lagi.', 'You’re offline. Connect to the internet, then try again.'],
+  'g.loadBlocked': ['Login Google diblokir browser ini (pemblokir iklan, Brave Shields, atau DNS penyaring). Izinkan accounts.google.com di situs ini.', 'This browser blocks Google sign-in (an ad blocker, Brave Shields or a filtering DNS). Allow accounts.google.com on this site.'],
+  'g.tapAgain': ['Google udah siap. Ketuk sekali lagi.', 'Google is ready now. Tap once more.'],
+  'g.slowSync': ['Koneksi lagi lambat, sinkron belum jalan. Coba lagi sebentar.', 'The connection is slow, so nothing synced yet. Try again in a moment.'],
   'g.scope': ['Izin menyimpan ke Google Drive belum dicentang. Coba lagi dan centang izinnya ya.', 'Permission to save to Google Drive was not ticked. Try again and tick it.'],
   'g.popupClosed': ['Jendela Google ditutup sebelum selesai.', 'The Google window was closed before it finished.'],
   'g.popupBlocked': ['Jendela Google diblokir browser. Izinkan pop-up untuk situs ini.', 'The browser blocked the Google window. Allow pop-ups for this site.'],

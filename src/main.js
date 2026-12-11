@@ -165,7 +165,6 @@ function renderChip(s) {
 // "Di HP ini": say what it means instead of jumping straight to settings
 function explainLocal() {
   const can = google.isConfigured();
-  if (can) google.prepare();
   const sh = openSheet({
     title: t('local.title'),
     body: `<p class="sheet-msg">${t('local.msg')}</p>
@@ -173,6 +172,7 @@ function explainLocal() {
       ${can ? `<button class="btn google wide" data-a="google"><span class="g-logo">G</span> ${esc(t('acc.signIn'))}</button>` : ''}
       <button class="btn ghost wide" data-a="atur">${esc(t('local.openSettings'))}</button>`,
   });
+  if (can) google.armSignIn(sh.body);
   sh.body.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-a]')?.dataset.a;
     if (!act) return;
@@ -346,6 +346,7 @@ function welcome() {
         ${can ? `<button class="btn google wide" data-a="google"><span class="g-logo">G</span> ${esc(t('acc.signIn'))}</button>` : ''}
         <button class="btn ${can ? 'ghost' : 'primary'} wide" data-a="local">${esc(t('welcome.local'))}</button>
         <p class="hint center">${esc(can ? t('welcome.localHint') : t('welcome.localOnly'))}</p>`;
+      google.armSignIn(inner);
     };
     paint();
     document.body.appendChild(el);

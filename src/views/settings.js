@@ -18,7 +18,6 @@ export function renderSettings(root, app) {
     if (!google.isConfigured()) return `<p class="hint">${t('acc.notConfigured')}</p>`;
     const acc = google.account();
     if (!acc) {
-      google.prepare();
       return `<p class="hint">${t('acc.localOnly')}</p>
         <button class="btn google wide" data-act="connect"><span class="g-logo">G</span> ${esc(t('acc.signIn'))}</button>`;
     }
@@ -97,7 +96,9 @@ export function renderSettings(root, app) {
     if (unsub) unsub();
     unsub = app.sync.subscribe((s) => {
       const box = view.querySelector('.acc-box');
-      if (box) box.innerHTML = accountHtml(s);
+      if (!box) return;
+      box.innerHTML = accountHtml(s);
+      google.armSignIn(box);
     });
   }
 
