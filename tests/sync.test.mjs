@@ -1,7 +1,7 @@
 // Sync logic between two "devices" and a fake Google Drive appDataFolder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncOnce, entryFileName } from '../src/sync.js';
+import { syncOnce, entryFileName, createSyncManager } from '../src/sync.js';
 import { createDrive } from '../src/drive.js';
 
 let clock = 1_000_000;
@@ -354,4 +354,136 @@ test('videos: uploaded once while a page uses them, removed from Drive a week af
   const s3 = await syncOnce({ drive, store: a });
   assert.equal(s3.mediaDel, 1);
   assert.ok(![...drive.files.values()].some((f) => f.name.startsWith('media_')));
+});
+
+// ---------- a weak line (a phone on 4G at ~10 KB/s) ----------
+
+test('drive client: a dropped or busy request is tried again; a hard error is not', async () => {
+  let n = 0;
+  const f = fakeFetch((url) => {
+    n++;
+    if (url.includes('pageSize') && n === 1) throw new TypeError('Failed to fetch');
+    if (url.includes('pageSize') && n === 2) return { status: 503, json: {} };
+    if (url.includes('pageSize')) return { status: 200, json: { files: [{ id: '1', name: 'a' }] } };
+    if (url.includes('/files/missing')) return { status: 404, json: {} };
+    return { status: 200, json: {} };
+  });
+  const drive = createDrive(async () => 'tok', f, { waits: [1, 1, 1] });
+  assert.deepEqual((await drive.list()).map((x) => x.id), ['1']);
+  assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(() => drive.download('missing'), (e) => e.status === 404 && !e.network);
+  assert.equal(n, 1); // no point asking again
+
+  const dead = fakeFetch(() => {
+    throw new TypeError('Failed to fetch');
+  });
+  const gone = createDrive(async () => 'tok', dead, { waits: [1, 1, 1] });
+  await assert.rejects(() => gone.list(), (e) => e.network === true);
+  assert.equal(dead.log.length, 4); // the first try and three more
+});
+
+test('drive client: a request that hangs is given up and tried again', async () => {
+  let n = 0;
+  const f = async (url, opts) => {
+    n++;
+    if (n === 1) {
+      // hangs until the client gives up on it
+      return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+    }
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ files: [] }) };
+  };
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => realSetTimeout(fn, ms > 1000 ? 5 : ms); // the 60 s limit, made short
+  try {
+    const drive = createDrive(async () => 'tok', f, { waits: [1] });
+    assert.deepEqual(await drive.list(), []);
+    assert.equal(n, 2);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+});
+
+test('a page lost on a bad line does not undo the others; the next sync brings the rest', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  for (const d of ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']) a.write(a.autoBook.id, d, 'Hari ' + d);
+  await syncOnce({ drive, store: a });
+
+  const b = device('b');
+  const realDownload = drive.download;
+  const lost = [...drive.files.values()].find((f) => f.name.includes('2026-12-02')).id;
+  drive.download = async (id, size) => {
+    if (id === lost) throw Object.assign(new TypeError('Failed to fetch'), { network: true });
+    return realDownload(id, size);
+  };
+  const seen = [];
+  await assert.rejects(
+    () => syncOnce({ drive, store: b, onProgress: (d, t) => seen.push(`${d}/${t}`) }),
+    (e) => e.network === true && e.left === 1,
+  );
+  assert.equal(b.live().length, 3); // the other three are here and kept
+  assert.deepEqual(seen, ['1/4', '2/4', '3/4', '4/4']);
+  drive.download = realDownload;
+  const s = await syncOnce({ drive, store: b });
+  assert.equal(s.down, 1); // only the missing one
+  assert.equal(b.live().length, 4);
+});
+
+test('a new phone gets the newest pages first', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  for (const d of ['2026-10-01', '2026-12-09', '2026-11-15']) a.write(a.autoBook.id, d, d);
+  await syncOnce({ drive, store: a });
+  const b = device('b');
+  const order = [];
+  const realApply = b.applyRemoteEntry;
+  b.applyRemoteEntry = async (p, id) => {
+    order.push(p.meta.date);
+    return realApply(p, id);
+  };
+  await syncOnce({ drive, store: b, slow: true });
+  assert.deepEqual(order, ['2026-11-15', '2026-12-09', '2026-10-01']); // last written first
+});
+
+test('on a slow line videos wait on the phone; pages still sync', async () => {
+  const drive = fakeDrive();
+  drive.createBlob = async () => assert.fail('no video upload on a slow line');
+  const a = device('a');
+  Object.assign(a, {
+    allMediaRaw: async () => [{ id: 'v1', blob: { size: 5_000_000 }, createdAt: 0, driveId: null }],
+    referencedMedia: () => new Set(['v1']),
+    markMediaSynced: async () => {},
+  });
+  a.write(a.autoBook.id, '2026-12-05', 'Ada video');
+  const s = await syncOnce({ drive, store: a, slow: true });
+  assert.equal(s.up, 1);
+  assert.equal(s.mediaLater, 1);
+});
+
+test('sync manager: after a failed sync on a bad line it tries again by itself', async () => {
+  const drive = fakeDrive();
+  const a = device('a');
+  a.write(a.autoBook.id, '2026-12-06', 'Satu');
+  let down = 2; // the line drops the first two listings
+  const realList = drive.list;
+  drive.list = async () => {
+    if (down-- > 0) throw Object.assign(new TypeError('Failed to fetch'), { network: true });
+    return realList();
+  };
+  const store = new Map();
+  globalThis.localStorage ??= { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const auth = { isConnected: () => true, getToken: async () => 'tok', hasToken: () => true, canSync: () => true, forgetToken() {} };
+  const m = createSyncManager({ drive, store: a, auth, isOnline: () => true, isSlow: () => false, retryWaits: [5, 5] });
+  const states = [];
+  m.subscribe((s) => states.push(s.status + (s.retrying ? '+retry' : '')));
+  await m.run();
+  assert.equal(m.state().status, 'error');
+  assert.equal(m.state().error.network, true);
+  assert.equal(m.state().retrying, true);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(m.state().status, 'ok');
+  assert.equal(m.state().retrying, false);
+  assert.ok(a.live().every((e) => !e.dirty));
+  assert.deepEqual(states.filter((s) => s.startsWith('error')), ['error+retry', 'error+retry']);
 });

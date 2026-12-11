@@ -150,11 +150,11 @@ function renderHeader() {
 function renderChip(s) {
   const map = {
     local: [icon('save'), t('chip.local'), 'local'],
-    syncing: ['<span class="spin"></span>', t('chip.syncing'), 'busy'],
+    syncing: ['<span class="spin"></span>', s.progress?.total > 2 ? t('chip.syncingN', s.progress.done, s.progress.total) : t('chip.syncing'), 'busy'],
     ok: [icon('cloud'), s.pending ? t('chip.waiting') : t('chip.saved'), 'ok'],
     'needs-tap': [icon('cloud'), t('chip.tap'), 'warn'],
     offline: [icon('cloud'), t('chip.offline'), 'muted'],
-    error: [icon('cloud'), t('chip.error'), 'warn'],
+    error: s.error?.network && s.retrying ? [icon('cloud'), t('chip.retry'), 'muted'] : [icon('cloud'), t('chip.error'), 'warn'],
   };
   const [ic, text, cls] = map[s.status] || map.local;
   chip.className = `sync-chip ${cls}`;

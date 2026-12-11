@@ -41,19 +41,36 @@ export function mergeBooks(local, remote) {
   return [...map.values()];
 }
 
+// Runs fn over items, n at a time. On a bad line some fail: the rest still go (each one done is kept),
+// and the failures are returned. An AuthError stops it all: nothing more can be done without a token.
 async function pool(items, n, fn) {
   let i = 0;
+  let fatal = null;
+  const failed = [];
   const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (i < items.length) {
+    while (i < items.length && !fatal) {
       const item = items[i++];
-      await fn(item);
+      try {
+        await fn(item);
+      } catch (e) {
+        if (e instanceof AuthError) fatal = e;
+        else failed.push(e);
+      }
     }
   });
   await Promise.all(workers);
+  if (fatal) throw fatal;
+  return failed;
 }
 
-export async function syncOnce({ drive, store, onProgress = () => {} }) {
-  const stats = { up: 0, down: 0, delRemote: 0, delLocal: 0, books: 0, mediaUp: 0, mediaDel: 0 };
+// a weak line (where the browser can tell): one request at a time, and videos wait for a better one
+export function slowLine() {
+  const c = typeof navigator !== 'undefined' ? navigator.connection : null;
+  return !!c && (c.saveData === true || /2g/.test(c.effectiveType || '') || (c.downlink > 0 && c.downlink < 1));
+}
+
+export async function syncOnce({ drive, store, onProgress = () => {}, slow = false }) {
+  const stats = { up: 0, down: 0, delRemote: 0, delLocal: 0, books: 0, mediaUp: 0, mediaDel: 0, mediaLater: 0 };
   const files = await drive.list();
 
   const remoteEntries = new Map();
@@ -80,11 +97,13 @@ export async function syncOnce({ drive, store, onProgress = () => {} }) {
     }
   }
   // Two devices created the same file before either synced: keep the newest copy only.
-  for (const d of dupes) await drive.remove(d.id);
+  for (const d of dupes) await drive.remove(d.id).catch((e) => {
+    if (e instanceof AuthError) throw e; // otherwise: removed next time
+  });
 
   // ---- books first: entries refer to them ----
   let remoteBooks = [];
-  if (booksFile) remoteBooks = (await drive.download(booksFile.id))?.books || [];
+  if (booksFile) remoteBooks = (await drive.download(booksFile.id, booksFile.size))?.books || [];
   const remoteIds = new Set(remoteBooks.map((b) => b.id));
   let localBooks = store.allBooksRaw();
   if (remoteBooks.some((b) => !b.deleted)) {
@@ -116,7 +135,7 @@ export async function syncOnce({ drive, store, onProgress = () => {} }) {
 
   // ---- entries ----
   const download = async (r) => {
-    const payload = await drive.download(r.id);
+    const payload = await drive.download(r.id, r.size);
     if (!payload?.meta?.id) return;
     await store.applyRemoteEntry(payload, r.id);
     stats.down++;
@@ -161,12 +180,17 @@ export async function syncOnce({ drive, store, onProgress = () => {} }) {
       jobs.push(() => store.markEntrySynced(e.id, r.id, e.updatedAt));
     }
   }
-  for (const [id, r] of remoteEntries) if (!seen.has(id)) jobs.push(() => download(r));
+  // pages only on Drive (a new phone): the newest first, so recent days are there even if the line gives up
+  const onlyRemote = [...remoteEntries].filter(([id]) => !seen.has(id)).sort((a, b) => b[1].u - a[1].u);
+  for (const [, r] of onlyRemote) jobs.push(() => download(r));
 
   let done = 0;
-  await pool(jobs, 4, async (job) => {
-    await job();
-    onProgress(++done, jobs.length);
+  const failed = await pool(jobs, slow ? 1 : 4, async (job) => {
+    try {
+      await job();
+    } finally {
+      onProgress(++done, jobs.length);
+    }
   });
 
   // ---- videos: after the pages, so we know which ones are still used ----
@@ -175,6 +199,10 @@ export async function syncOnce({ drive, store, onProgress = () => {} }) {
     const mediaJobs = [];
     for (const m of await store.allMediaRaw()) {
       if (!used.has(m.id) || remoteMedia.has(m.id)) continue;
+      if (slow) {
+        stats.mediaLater++; // megabytes at a few KB/s would never finish; it stays on this phone until the line is better
+        continue;
+      }
       mediaJobs.push(async () => {
         const f = await drive.createBlob(mediaFileName(m.id), { k: 'm', id: m.id, c: String(m.createdAt) }, m.blob);
         await store.markMediaSynced(m.id, f.id);
@@ -189,16 +217,26 @@ export async function syncOnce({ drive, store, onProgress = () => {} }) {
         stats.mediaDel++;
       });
     }
-    await pool(mediaJobs, 2, (job) => job());
+    failed.push(...(await pool(mediaJobs, slow ? 1 : 2, (job) => job())));
+  }
+  if (failed.length) {
+    // what went through is kept; the rest is tried again on the next sync
+    const e = failed.find((x) => !x.network) || failed[0];
+    throw Object.assign(e, { left: failed.length, stats });
   }
   return stats;
 }
 
 // Keeps track of sync state for the UI and decides when to sync.
 // status: 'local' (not connected) | 'syncing' | 'ok' | 'needs-tap' | 'offline' | 'error'
-export function createSyncManager({ drive, store, auth, pending = () => 0, isOnline = () => navigator.onLine }) {
+const RETRY_WAITS = [20_000, 60_000, 180_000, 600_000]; // after a failed sync, the next tries start by themselves
+
+export function createSyncManager({ drive, store, auth, pending = () => 0, isOnline = () => navigator.onLine, isSlow = slowLine, retryWaits = RETRY_WAITS }) {
   let status = auth.isConnected() ? 'needs-tap' : 'local';
   let error = null;
+  let progress = null; // { done, total } while pages are going back and forth
+  let fails = 0;
+  let retryTimer = null;
   let lastSync = Number(localStorage.getItem('lembar.lastSync') || 0);
   let lastStats = null;
   let running = null;
@@ -212,6 +250,20 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
   };
 
   const canRun = () => (auth.canSync ? auth.canSync() : auth.hasToken());
+  // a bad line or a busy Google: try again by itself, waiting longer each time
+  function retryLater() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (canRun()) run();
+    }, retryWaits[Math.min(fails, retryWaits.length - 1)]);
+    fails++;
+  }
+  const failedOn = (e) => {
+    const err = e?.network ? Object.assign(new Error(e.left ? t('sync.slowLeft', e.left) : t('sync.slow')), { network: true, cause: e }) : e;
+    if (isOnline()) retryLater(); // first, so the chip already says it will try again
+    set(isOnline() ? 'error' : 'offline', err);
+  };
   async function run({ interactive = false, retried = false } = {}) {
     if (!auth.isConnected()) return set('local');
     if (!isOnline()) return set('offline');
@@ -219,20 +271,32 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
       again = true;
       return running;
     }
+    clearTimeout(retryTimer);
+    retryTimer = null;
     let token = null;
     try {
       token = await auth.getToken({ interactive });
     } catch (e) {
       console.warn('token', e);
-      if (e?.network) return set(isOnline() ? 'error' : 'offline', e); // a bad line, the sign-in is fine
+      if (e?.network) return failedOn(e); // a bad line, the sign-in is fine
     }
     if (!token) return set('needs-tap');
     set('syncing');
     running = (async () => {
       try {
-        lastStats = await syncOnce({ drive, store });
+        lastStats = await syncOnce({
+          drive,
+          store,
+          slow: isSlow(),
+          onProgress: (done, total) => {
+            progress = { done, total };
+            set('syncing');
+          },
+        });
         lastSync = Date.now();
         localStorage.setItem('lembar.lastSync', String(lastSync));
+        fails = 0;
+        progress = null;
         set('ok');
       } catch (e) {
         if (e instanceof AuthError) {
@@ -242,10 +306,11 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
           if (!retried && (auth.canSync?.() ?? false)) again = true;
         } else {
           console.error('sync', e);
-          set(isOnline() ? 'error' : 'offline', e);
+          failedOn(e);
         }
       } finally {
         running = null;
+        progress = null;
         if (again) {
           again = false;
           if (canRun()) run({ retried: status === 'needs-tap' });
@@ -275,7 +340,7 @@ export function createSyncManager({ drive, store, auth, pending = () => 0, isOnl
     run,
     soon,
     fetchMedia,
-    state: () => ({ status, error, lastSync, lastStats, pending: pending() }),
+    state: () => ({ status, error, lastSync, lastStats, pending: pending(), progress, retrying: !!retryTimer }),
     subscribe(fn) {
       listeners.add(fn);
       fn(api.state());

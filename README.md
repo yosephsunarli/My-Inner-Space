@@ -144,6 +144,12 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
 - Isi Drive: `books.json` + satu file `entry_<buku>_<tanggal>.json` per catatan + `media_<id>` per video, di *appDataFolder*
   (tidak kelihatan di Drive biasa; ukurannya bisa dilihat di Drive → Setelan → Kelola aplikasi).
 - Kalau dua HP mengubah catatan yang sama sebelum sempat sinkron, yang **terakhir diubah** yang dipakai.
+- Koneksi lemah (misal 4G ~10 KB/s): tiap request ke Drive yang putus/macet dicoba lagi (3x, jeda 2/5/12 detik;
+  dianggap macet setelah 60 detik + waktu kirim di 2 KB/s). Catatan yang gagal nggak membatalkan yang lain: yang
+  sudah lewat tetap tersimpan, sisanya ikut sinkron berikutnya. Setelah sinkron gagal, app mencoba lagi sendiri
+  (20 dtk, 1 mnt, 3 mnt, lalu tiap 10 mnt); chip-nya bilang **"Mencoba lagi…"**. Kalau browser bilang koneksinya
+  lambat (`navigator.connection`, Android/Chrome), catatan dikirim satu per satu dan **video ditunda** sampai
+  koneksi bagus. HP baru menerima catatan yang terakhir ditulis dulu.
 
 ## Deploy ke Netlify
 

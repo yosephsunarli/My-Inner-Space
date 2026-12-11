@@ -125,6 +125,8 @@ export const S = {
   'chip.tap': ['Ketuk untuk sinkron', 'Tap to sync'],
   'chip.offline': ['Offline', 'Offline'],
   'chip.error': ['Gagal sinkron', 'Sync failed'],
+  'chip.retry': ['Mencoba lagi…', 'Retrying…'],
+  'chip.syncingN': [(d, n) => `Sinkron ${d}/${n}`, (d, n) => `Syncing ${d}/${n}`],
   'chip.last': [(x) => `Terakhir sinkron ${x}`, (x) => `Last synced ${x}`],
   'local.title': ['Catatan tersimpan di HP ini', 'Your notes are on this device'],
   'local.msg': [
@@ -463,6 +465,8 @@ export const S = {
   'g.cancelled': ['Login Google dibatalkan.', 'Google sign-in was cancelled.'],
   'g.slowSignIn': ['Koneksi lagi lambat, login belum selesai. Coba masuk lagi.', 'The connection is slow, so sign-in didn’t finish. Try again.'],
   'g.tapAgain': ['Google udah siap. Ketuk sekali lagi.', 'Google is ready now. Tap once more.'],
+  'sync.slow': ['Koneksi lagi lambat, sinkron belum selesai. Nanti dicoba lagi otomatis.', 'The connection is slow, so sync didn’t finish. It will try again by itself.'],
+  'sync.slowLeft': [(n) => `Koneksi lagi lambat: ${n} catatan belum tersinkron. Nanti dicoba lagi otomatis.`, (n) => `The connection is slow: ${n} ${n === 1 ? 'page' : 'pages'} not synced yet. It will try again by itself.`],
   'g.slowSync': ['Koneksi lagi lambat, sinkron belum jalan. Coba lagi sebentar.', 'The connection is slow, so nothing synced yet. Try again in a moment.'],
   'g.scope': ['Izin menyimpan ke Google Drive belum dicentang. Coba lagi dan centang izinnya ya.', 'Permission to save to Google Drive was not ticked. Try again and tick it.'],
   'g.popupClosed': ['Jendela Google ditutup sebelum selesai.', 'The Google window was closed before it finished.'],
