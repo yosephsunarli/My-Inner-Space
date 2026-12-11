@@ -205,6 +205,16 @@ export async function renamePerson(fromKey, toName) {
   return n;
 }
 
+// star or unstar a page from a list, without opening it
+export async function setFav(id, fav) {
+  const e = entries.get(id);
+  if (!e || e.deleted || !!e.fav === !!fav) return;
+  const next = { ...e, fav: !!fav, updatedAt: Math.max(Date.now(), (e.updatedAt || 0) + 1), dirty: true };
+  await db.put('entries', next);
+  entries.set(id, next);
+  emit({ entry: id });
+}
+
 export async function deleteEntry(id, { silent = false } = {}) {
   const e = entries.get(id);
   if (!e) return;

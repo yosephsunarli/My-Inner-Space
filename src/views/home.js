@@ -3,7 +3,7 @@ import { h, esc, todayStr, parseDate, dateStr, daysInMonth, dayShort, monthName,
 import { weatherLine } from '../weather.js';
 import { t } from '../i18n.js';
 import { moodOf } from '../moods.js';
-import { entriesOfBook, allEntries, getEntry, entryId, getBook } from '../store.js';
+import { entriesOfBook, allEntries, getEntry, entryId, getBook, setFav } from '../store.js';
 import { icon, monthPicker } from '../ui.js';
 
 export function renderHome(root, app) {
@@ -94,12 +94,15 @@ export function renderHome(root, app) {
   function entryCard(e) {
     const d = parseDate(e.date);
     const mood = moodOf(e.mood);
-    return `<button class="entry-card" data-date="${e.date}">
+    const media = (e.hasImage ? icon('image', 'ec-img') : '') + (e.hasAudio ? icon('wave', 'ec-img') : '') + (e.media?.length ? icon('video', 'ec-img') : '');
+    return `<div class="entry-card">
+      <button class="ec-star${e.fav ? ' on' : ''}" data-fav="${e.id}" aria-pressed="${!!e.fav}" aria-label="${esc(t(e.fav ? 'fav.remove' : 'fav.add'))}">${icon('star')}</button>
+      <button class="ec-open" data-date="${e.date}">
       <span class="ec-date"><b>${d.getDate()}</b><small>${dayShort(d.getDay())}</small></span>
       <span class="ec-main"><span class="ec-title">${esc(e.title || t('common.untitled'))}</span>
       <span class="ec-snip">${esc(snippet(e.text, 90)) || `<i>${t('home.onlyPhoto')}</i>`}</span></span>
-      <span class="ec-side">${e.fav ? icon('star', 'ec-fav') : ''}${mood ? `<span class="ec-mood" title="${esc(mood.label)}">${mood.emoji}</span>` : ''}${e.hasImage ? icon('image', 'ec-img') : ''}${e.hasAudio ? icon('wave', 'ec-img') : ''}${e.media?.length ? icon('video', 'ec-img') : ''}</span>
-    </button>`;
+      ${mood || media ? `<span class="ec-side">${mood ? `<span class="ec-mood" title="${esc(mood.label)}">${mood.emoji}</span>` : ''}${media ? `<span class="ec-media">${media}</span>` : ''}</span>` : ''}
+    </button></div>`;
   }
 
   function shiftMonth(delta) {
@@ -112,6 +115,15 @@ export function renderHome(root, app) {
   }
 
   view.addEventListener('click', (e) => {
+    const star = e.target.closest('[data-fav]');
+    if (star) {
+      const on = !star.classList.contains('on');
+      star.classList.toggle('on', on); // right away; the save follows
+      star.setAttribute('aria-pressed', String(on));
+      star.setAttribute('aria-label', t(on ? 'fav.remove' : 'fav.add'));
+      setFav(star.dataset.fav, on); // the store's change redraws this screen, calendar stars included
+      return;
+    }
     const dEl = e.target.closest('[data-date]');
     if (dEl && !dEl.disabled) return app.go(`#/tulis/${dEl.dataset.date}`);
     const act = e.target.closest('[data-act]')?.dataset.act;
