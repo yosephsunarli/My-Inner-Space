@@ -8,6 +8,7 @@ import { hasPin, clearPin, autoLockMs, setAutoLockMs } from '../pin.js';
 import { showPinPad } from '../lock.js';
 import { pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast } from '../ui.js';
+import { resetTours } from '../tour.js';
 
 export function renderSettings(root, app) {
   const view = h('<div class="view settings-view"></div>');
@@ -46,9 +47,9 @@ export function renderSettings(root, app) {
     view.innerHTML = `
       <h1 class="page-title">${esc(t('tab.settings'))}</h1>
 
-      <section class="card"><h2 class="card-title">${icon('cloud')} ${esc(t('acc.title'))}</h2><div class="acc-box"></div></section>
+      <section class="card" data-tour="acc"><h2 class="card-title">${icon('cloud')} ${esc(t('acc.title'))}</h2><div class="acc-box"></div></section>
 
-      <section class="card"><h2 class="card-title">${icon('lock')} ${esc(t('pin.title'))}</h2>
+      <section class="card" data-tour="pin"><h2 class="card-title">${icon('lock')} ${esc(t('pin.title'))}</h2>
         ${
           hasPin()
             ? `<p class="hint">${esc(t('pin.onHint'))}</p>
@@ -86,13 +87,14 @@ export function renderSettings(root, app) {
         ])}</div>
       </section>
 
-      <section class="card"><h2 class="card-title">${icon('download')} ${esc(t('backup.title'))}</h2>
+      <section class="card" data-tour="backup"><h2 class="card-title">${icon('download')} ${esc(t('backup.title'))}</h2>
         <p class="hint">${esc(t('backup.hint'))}</p>
         <div class="row-btns"><button class="btn ghost" data-act="export">${icon('download')} ${esc(t('backup.export'))}</button>
         <button class="btn ghost" data-act="import">${icon('upload')} ${esc(t('backup.import'))}</button></div>
       </section>
 
-      <p class="about">${t('set.about', __APP_VERSION__, google.isConnected())}</p>`;
+      <p class="about">${t('set.about', __APP_VERSION__)}</p>
+      <button class="about-btn" data-act="tour">${esc(t('tour.again'))}</button>`;
     if (unsub) unsub();
     unsub = app.sync.subscribe((s) => {
       const box = view.querySelector('.acc-box');
@@ -141,6 +143,11 @@ export function renderSettings(root, app) {
       draw();
     }
     if (act === 'sync') app.sync.run({ interactive: true });
+    if (act === 'tour') {
+      resetTours();
+      window.scrollTo(0, 0);
+      app.showTour();
+    }
     if (act === 'signout') signOut();
     if (act === 'setpin' || act === 'changepin') {
       showPinPad({

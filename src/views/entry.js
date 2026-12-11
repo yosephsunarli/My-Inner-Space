@@ -654,7 +654,7 @@ export function renderEntry(root, app, date) {
     alive = false;
     app.sync.soon();
     toast(t('entry.deleted'));
-    app.go('#/');
+    app.back();
   }
 
   // ---------- voice ----------
@@ -720,7 +720,7 @@ export function renderEntry(root, app, date) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     if (act !== 'font' && act !== 'size' && panelKind) closePanel();
-    if (act === 'back') app.go('#/');
+    if (act === 'back') app.back();
     if (act === 'del') deletePage();
     if (act === 'fav') {
       state.fav = !state.fav;

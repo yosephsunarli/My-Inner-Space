@@ -27,6 +27,7 @@ import { renderStats } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
 import { renderShelf } from './views/shelf.js';
 import { applyCover } from './cover.js';
+import { showTour, closeTour } from './tour.js';
 
 const root = document.getElementById('app');
 
@@ -63,9 +64,10 @@ const app = {
   bookId: null,
   month: todayStr().slice(0, 7),
   sync: null,
-  go(hash) {
-    if (location.hash === hash) route();
-    else location.hash = hash;
+  go: (hash, opts) => go(hash, opts),
+  back() {
+    if (depth() > 0) history.back();
+    else go(homeHash());
   },
   setBook(id) {
     if (!getBook(id)) return;
@@ -74,6 +76,7 @@ const app = {
     renderHeader();
   },
   applyLook,
+  showTour: () => maybeTour(0),
   async setLang(l) {
     if (l === getLang()) return;
     setLang(l);
@@ -222,11 +225,81 @@ function pickBook() {
 app.pickBook = pickBook;
 bookBtn.addEventListener('click', () => pickBook());
 
+// ---------------- history: the phone's back button works like an app's ----------------
+// The history stays short: start screen → another tab → a page (→ what a page links to).
+// Back from a tab lands on the start screen; back on the start screen leaves the app.
+const homeView = () => (localStorage.getItem('lembar.start') === 'rak' ? 'rak' : 'home');
+const homeHash = () => (homeView() === 'rak' ? '#/rak' : '#/');
+const viewOf = (hash) => (hash || '').replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
+const depth = () => history.state?.d ?? 0;
+let quiet = 0; // stepping back several entries at once; the stops on the way aren't shown
+
+function jumpBack(to) {
+  const d = depth();
+  if (d <= to) return Promise.resolve();
+  quiet++;
+  return new Promise((res) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', done);
+      res();
+    };
+    const timer = setTimeout(done, 700);
+    window.addEventListener('popstate', done);
+    history.go(to - d);
+  }).finally(() => quiet--);
+}
+
+function setHash(hash, push) {
+  const d = depth();
+  if (push) history.pushState({ d: d + 1 }, '', hash);
+  else history.replaceState({ d }, '', hash);
+  route();
+}
+
+// moves inside the app: open a page, follow a link on a screen
+async function go(hash, { replace = false } = {}) {
+  if (location.hash === hash) return route();
+  const to = viewOf(hash);
+  if (to === homeView() && !hash.includes('?')) {
+    await jumpBack(0);
+    if (location.hash !== hash) history.replaceState({ d: depth() }, '', hash);
+    return route();
+  }
+  setHash(hash, !(replace || (to === 'tulis' && viewOf(location.hash) === 'tulis')));
+}
+
+// the tab bar: tabs replace each other instead of piling up
+async function switchTab(hash) {
+  if (location.hash === hash) return;
+  if (viewOf(hash) === homeView()) return go(hash);
+  await jumpBack(1);
+  setHash(hash, depth() === 0);
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#/"]');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  switchTab(a.getAttribute('href'));
+});
+
+// the start screen is always the bottom entry, so back from anywhere ends there
+function seedHistory() {
+  if (history.state?.d != null) return;
+  const want = location.hash && location.hash !== '#' ? location.hash : homeHash();
+  if (viewOf(want) === homeView() && !want.includes('?')) return history.replaceState({ d: 0 }, '', want);
+  history.replaceState({ d: 0 }, '', homeHash());
+  history.pushState({ d: 1 }, '', want);
+}
+
 // ---------------- router ----------------
 let current = null; // { name, cleanup, redraw }
 let routing = Promise.resolve();
+let routedHash = null;
 
 function route() {
+  routedHash = location.hash;
   routing = routing.then(doRoute).catch((e) => console.error(e));
 }
 
@@ -236,6 +309,7 @@ async function doRoute() {
   const parts = path.split('/').filter(Boolean);
   ensureBook();
 
+  closeTour();
   if (current?.cleanup) await current.cleanup();
   current = null;
   main.innerHTML = '';
@@ -244,7 +318,10 @@ async function doRoute() {
   let name = parts[0] || 'home';
   if (name === 'tulis') {
     const date = parts[1];
-    if (!isDateStr(date) || date > todayStr()) return app.go('#/');
+    if (!isDateStr(date) || date > todayStr()) {
+      go('#/', { replace: true });
+      return;
+    }
     app.month = date.slice(0, 7);
     current = { name, cleanup: renderEntry(main, app, date) };
   } else if (name === 'cari') {
@@ -267,9 +344,25 @@ async function doRoute() {
   shell.dataset.view = name;
   for (const a of shell.querySelectorAll('[data-tab]')) a.classList.toggle('on', a.dataset.tab === name);
   renderHeader();
+  maybeTour();
 }
 
-window.addEventListener('hashchange', route);
+// ---------------- first-visit tutorial ----------------
+// Once per screen, after it has settled, when nothing else is on top of it.
+let tourTimer = null;
+function maybeTour(delay = 650) {
+  clearTimeout(tourTimer);
+  tourTimer = setTimeout(() => {
+    if (!current || locked || closeWelcome || document.querySelector('dialog[open], .stage, .welcome')) return;
+    showTour(current.name);
+  }, delay);
+}
+
+// back/forward (the phone's back button) and typed addresses
+window.addEventListener('hashchange', () => {
+  if (quiet || location.hash === routedHash) return;
+  route();
+});
 
 // redraw list-like views when data changes (e.g. after a sync)
 let redrawTimer = null;
@@ -290,12 +383,14 @@ let locked = false;
 function lock() {
   if (locked || !hasPin()) return;
   locked = true;
+  closeTour();
   document.documentElement.classList.add('is-locked');
   showPinPad({
     mode: 'unlock',
     onDone: () => {
       locked = false;
       document.documentElement.classList.remove('is-locked');
+      maybeTour();
     },
     onForgot: (closePad) =>
       forgotPinFlow(
@@ -399,7 +494,7 @@ async function start() {
 
   renderShellText();
   root.appendChild(shell);
-  if (!location.hash && localStorage.getItem('lembar.start') === 'rak') history.replaceState(null, '', '#/rak');
+  seedHistory();
   route();
   if (hasPin()) lock();
   // a Google sign-in that finished outside a tap's wait (this window went to Google's page, or the answer came late)
@@ -407,14 +502,17 @@ async function start() {
     if (err) return toast(err.message || t('g.failed'), 4000);
     localStorage.setItem('lembar.welcomed', '1');
     closeWelcome?.();
-    if (hash && hash !== location.hash) location.hash = hash;
+    if (hash && hash !== location.hash) go(hash);
     renderHeader();
     await app.sync.run({ interactive: false });
     const s = app.sync.state();
     if (s.status === 'ok') toast(s.lastStats?.down ? t('toast.connectedDown', s.lastStats.down) : t('toast.connected'), 3500);
   });
   if (google.pickUpPageSignIn()) localStorage.setItem('lembar.welcomed', '1');
-  if (!localStorage.getItem('lembar.welcomed')) await welcome();
+  if (!localStorage.getItem('lembar.welcomed')) {
+    await welcome();
+    maybeTour(400);
+  }
 
   if (google.isConnected()) {
     google.prepare(); // preload so a tap can open Google's popup instantly

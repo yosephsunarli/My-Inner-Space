@@ -8,7 +8,7 @@ yang sudah ada tidak hilang. File cadangan lama tetap bisa dipulihkan.)
 Diari harian mobile-first, tanpa iklan dan tanpa langganan. Catatan disimpan di HP (offline) dan
 disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada server/database sendiri).
 
-## Fitur v0.9
+## Fitur v0.10
 
 - Kalender bulanan, emoji mood tampil di tiap tanggal; tanggal yang ditulis tanpa mood dapat tanda pena kecil
   (geser kiri/kanan, panah, atau ketuk nama bulan buat pemilih bulan & tahun)
@@ -77,7 +77,12 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Ngetik pakai suara (ikut bahasa app, Chrome/Edge/Safari)
 - Kunci PIN 4 angka (cuma di HP itu; mengunci layar, **bukan** enkripsi)
 - Tema terang/gelap, unduh/pulihkan cadangan `.json`
-- Bisa di-install ke layar utama (PWA) dan dibuka offline
+- Bisa di-install ke layar utama (PWA) dan dibuka offline. Kalau di-install, tarik-ke-bawah buat refresh dimatikan
+- Tombol back HP kayak app biasa: dari tab mana pun balik ke layar pertama (Kalender atau Rak, sesuai Atur →
+  Tampilan), back di layar pertama keluar dari app. Halaman catatan balik ke layar asalnya; lembar pilihan dan
+  sampul buku di rak ketutup dulu. Riwayat browser dijaga pendek: layar pertama → tab lain → halaman
+- Tutorial singkat sekali per halaman (Kalender, Rak, Cari, Mood, Atur, halaman nulis) pas pertama dibuka:
+  sorotan ke tombol utama, 1–4 langkah, bisa dilewati. Atur → "Lihat tutorial lagi" buat munculin ulang
 
 ## Jalanin di laptop
 
@@ -161,7 +166,8 @@ GitHub → `yosephsunarli/My-Inner-Space`, branch `main`.
 ## Struktur
 
 ```
-src/main.js          kerangka app, router (#/, #/tulis/YYYY-MM-DD, #/cari?q=&p=orang&fav=1, #/mood, #/atur), kunci, sinkron
+src/main.js          kerangka app, router (#/, #/rak, #/tulis/YYYY-MM-DD, #/cari?q=&p=orang&fav=1, #/mood, #/atur) + riwayat buat tombol back, kunci, sinkron
+src/tour.js          tutorial sekali per halaman (sorotan + kartu, isinya di strings.js tour.*)
 src/store.js         IndexedDB + indeks di memori
 src/sync.js          algoritma sinkron (murni, dites di tests/sync.test.mjs) + pengatur status
 src/drive.js         klien Google Drive v3 (appDataFolder, multipart/resumable upload)

@@ -143,7 +143,7 @@ export function renderShelf(root, app) {
       lift: `translate(${dx}px, ${dy - 22}px) scale(${k * 1.1}) rotateY(90deg) rotateX(0deg)`,
       end: `translate(0px, 0px) scale(${s}) rotateY(16deg) rotateX(3deg)`,
     };
-    stage = { el, b3d, id, spineEl, pose, s, paint, detached: false };
+    stage = { el, b3d, id, spineEl, pose, s, paint, detached: false, watcher: closeWatcher(() => closeStage()) };
     spineEl.style.visibility = 'hidden';
     document.addEventListener('keydown', onKey);
 
@@ -171,8 +171,9 @@ export function renderShelf(root, app) {
 
   async function closeStage(instant = false) {
     if (!stage) return;
-    const { el, b3d, spineEl, pose } = stage;
+    const { el, b3d, spineEl, pose, watcher } = stage;
     stage = null;
+    watcher?.destroy();
     document.removeEventListener('keydown', onKey);
     el.classList.remove('in', 'idle');
     if (!instant && !calm() && document.body.contains(spineEl)) {
@@ -193,6 +194,7 @@ export function renderShelf(root, app) {
     const st = stage;
     const { el, b3d, s, id } = st;
     st.detached = true; // survives the route change, fades out over the calendar
+    st.watcher?.destroy();
     document.removeEventListener('keydown', onKey);
     app.setBook(id);
     if (calm()) {
@@ -260,10 +262,23 @@ export function renderShelf(root, app) {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('click', onStage);
       document.removeEventListener('keydown', onKey);
+      stage?.watcher?.destroy();
       if (stage && !stage.detached) stage.el.remove();
       stage = null;
     },
   };
+}
+
+// the phone's back button closes the cover instead of leaving the screen
+function closeWatcher(onClose) {
+  if (!('CloseWatcher' in window)) return null;
+  try {
+    const w = new window.CloseWatcher();
+    w.onclose = onClose;
+    return w;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------- cover + book editor (also used from Atur) ----------------

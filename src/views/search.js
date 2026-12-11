@@ -194,7 +194,7 @@ export function renderSearch(root, app, initialQuery = '', { person = null, fav 
       if (input.value.trim()) qs.set('q', input.value.trim());
       if (sel.person) qs.set('p', sel.person);
       if (sel.fav) qs.set('fav', '1');
-      history.replaceState(null, '', `#/cari${qs.size ? '?' + qs : ''}`);
+      history.replaceState(history.state, '', `#/cari${qs.size ? '?' + qs : ''}`);
       app.setBook(r.dataset.book);
       app.go(`#/tulis/${r.dataset.date}`);
     }
