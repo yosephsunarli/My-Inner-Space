@@ -7,8 +7,8 @@ import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, coverChoice
 import { PRESETS, applyBg } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast } from '../ui.js';
-import { chaptersBlockHtml, paintChapterCovers, chapterSheet } from './chapter.js';
-import { letterboxHtml } from './letters.js';
+import { chapterList, chapterBook, chapterSpineHtml, paintChapterCovers, chapterSheet } from './chapter.js';
+import { letterShelfHtml } from './letters.js';
 
 
 const W = 220; // 3D book size in px
@@ -55,27 +55,13 @@ export function renderShelf(root, app) {
   const view = h(`<div class="view shelf-view">
     <h1 class="page-title">${esc(t('shelf.title'))}</h1>
     <div class="bookcase"><div class="bookcase-inner"></div></div>
-    <div class="shelf-extra"></div>
   </div>`);
   root.appendChild(view);
   const inner = view.querySelector('.bookcase-inner');
-  const extra = view.querySelector('.shelf-extra');
-
-  // life chapters + the letterbox
-  function drawExtra() {
-    extra.innerHTML = chaptersBlockHtml() + letterboxHtml();
-    paintChapterCovers(extra);
-  }
   let stage = null; // the open "look at the cover" overlay
 
-  function draw() {
-    const books = liveBooks();
-    const width = Math.max(240, inner.clientWidth - 16);
-    const items = books.map((b) => {
-      const ht = spineHeight(b);
-      return { b, ht, w: Math.round((D * ht) / H) };
-    });
-    items.push({ add: true, ht: 150, w: 34 });
+  // fills shelves left to right; a new shelf starts when the next spine does not fit
+  function pack(items, width) {
     const rows = [[]];
     let used = 0;
     for (const it of items) {
@@ -86,30 +72,52 @@ export function renderShelf(root, app) {
       rows[rows.length - 1].push(it);
       used += it.w + GAP;
     }
-    while (rows.length < 3) rows.push([]);
+    return rows;
+  }
+  // a little ornament where a shelf has room left
+  function decorHtml(d, free) {
+    if (!d || free < 70) return '';
+    return d.startsWith('stack') ? `<span class="decor stack ${d}" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="decor" aria-hidden="true">${d}</span>`;
+  }
 
-    inner.innerHTML = rows
-      .map((row, i) => {
-        const spines = row
-          .map((it) =>
-            it.add
-              ? `<button class="spine add" data-act="new" style="height:${it.ht}px;width:${it.w}px" aria-label="${esc(t('shelf.newAria'))}">${icon('plus')}<span class="sp-name">${esc(t('book.new'))}</span></button>`
-              : `<button class="spine ${it.b.id === app.bookId ? 'current' : ''}" data-book="${it.b.id}" style="height:${it.ht}px;width:${it.w}px"
-                  aria-label="${esc(it.b.name)}, ${esc(bookMeta(it.b))}">${spineHtml(it.b)}${it.b.id === app.bookId ? '<i class="ribbon"></i>' : ''}</button>`,
-          )
-          .join('');
-        const rowW = row.reduce((s, it) => s + it.w + GAP, 0);
-        const d = DECOR[i % DECOR.length];
-        const decor =
-          width - rowW < 70
-            ? ''
-            : d.startsWith('stack')
-              ? `<span class="decor stack ${d}" aria-hidden="true"><i></i><i></i><i></i></span>`
-              : `<span class="decor" aria-hidden="true">${d}</span>`;
-        return `<div class="shelf-row">${spines}${decor}</div><div class="plank"></div>`;
-      })
-      .join('');
-    for (const it of items) if (!it.add) applyCover(inner.querySelector(`[data-book="${it.b.id}"]`), it.b);
+  function draw() {
+    const width = Math.max(240, inner.clientWidth - 16);
+    const size = (b, min, max) => {
+      const ht = spineHeight(b, min, max);
+      return { ht, w: Math.round((D * ht) / H) };
+    };
+    const addSlot = (act, aria, label) => ({
+      w: 34,
+      html: `<button class="spine add" data-act="${act}" style="height:150px;width:34px" aria-label="${esc(aria)}">${icon('plus')}<span class="sp-name">${esc(label)}</span></button>`,
+    });
+    const books = liveBooks().map((b) => {
+      const { ht, w } = size(b);
+      const cur = b.id === app.bookId;
+      return {
+        w,
+        html: `<button class="spine ${cur ? 'current' : ''}" data-book="${b.id}" style="height:${ht}px;width:${w}px" aria-label="${esc(b.name)}, ${esc(bookMeta(b))}">${spineHtml(b)}${cur ? '<i class="ribbon"></i>' : ''}</button>`,
+      };
+    });
+    books.push(addSlot('new', t('shelf.newAria'), t('book.new')));
+    const chapters = chapterList().map((ch) => {
+      // a little taller than books: the year sticker takes the foot of the spine
+      const { ht, w } = size(chapterBook(ch), 150, 172);
+      return { w, html: chapterSpineHtml(ch, ht, w) };
+    });
+    chapters.push(addSlot('newChapter', t('ch.new'), t('ch.new')));
+
+    // the books' shelves, then the life chapters' and the letters' shelves, each of those with a brass tag
+    const shelf = (row, decor, cls = '') => `<div class="shelf-row ${cls}">${row.map((it) => it.html).join('')}${decorHtml(decor, width - row.reduce((n, it) => n + it.w + GAP, 0))}</div>`;
+    const plank = (ic, key) => `<div class="plank">${key ? `<span class="plank-tag">${icon(ic)}${esc(t(key))}</span>` : ''}</div>`;
+    const bookRows = pack(books, width);
+    const chRows = pack(chapters, width);
+    const lastCh = chRows.length - 1;
+    inner.innerHTML =
+      bookRows.map((row, i) => shelf(row, DECOR[i % DECOR.length]) + plank()).join('') +
+      chRows.map((row, i) => shelf(row, '', 'ch-shelf') + (i === lastCh ? plank('layers', 'ch.title') : plank())).join('') +
+      `<div class="shelf-row lt-shelf">${letterShelfHtml()}<span class="decor" aria-hidden="true">🖼️</span></div>${plank('mail', 'lt.title')}`;
+    for (const b of liveBooks()) applyCover(inner.querySelector(`[data-book="${b.id}"]`), b);
+    paintChapterCovers(inner);
   }
 
   // ---------------- cover stage ----------------
@@ -265,8 +273,7 @@ export function renderShelf(root, app) {
   document.addEventListener('click', onStage);
 
   const unsub = onStoreChange((d) => {
-    if (d.list) drawExtra();
-    if (!d.books && !d.entry) return;
+    if (!d.books && !d.entry && !d.list) return;
     if (stage) stage.paint();
     else draw();
   });
@@ -274,7 +281,6 @@ export function renderShelf(root, app) {
   window.addEventListener('resize', onResize);
 
   draw();
-  drawExtra();
   return {
     redraw: () => (stage ? stage.paint() : draw()),
     cleanup: () => {

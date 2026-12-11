@@ -4,7 +4,7 @@
 import { h, esc, uid, todayStr, monthShort, formatShort, snippet, debounce } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { listItems, getItem, saveItem, deleteItem, allEntries, getBody, getBook, onStoreChange } from '../store.js';
-import { applyCover, coverFaceHtml, inkFor, coverChoicesHtml, paintCoverChoices } from '../cover.js';
+import { applyCover, coverFaceHtml, spineHtml, inkFor, coverChoicesHtml, paintCoverChoices } from '../cover.js';
 import { BOOK_COLORS } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
 import { moodOf } from '../moods.js';
@@ -17,8 +17,8 @@ const MS_MAX = 40;
 // oldest first, like a life told in order
 export const chapterList = () => listItems(K).sort((a, b) => a.start.localeCompare(b.start) || (a.end || '9999').localeCompare(b.end || '9999'));
 
-// the cover helpers expect a book
-const asBook = (ch) => ({ name: ch.title, color: ch.color || BOOK_COLORS[5], cover: ch.cover || { pattern: 'polos', photo: null, sticker: '' } });
+// the cover helpers expect a book (the id gives the spine its height)
+const asBook = (ch) => ({ id: ch.id, name: ch.title, color: ch.color || BOOK_COLORS[5], cover: ch.cover || { pattern: 'polos', photo: null, sticker: '' } });
 
 const ym = (s) => {
   const [y, m] = s.split('-').map(Number);
@@ -60,29 +60,16 @@ export function imagesIn(content, out = []) {
   return out;
 }
 
-// ---------------- the row on the shelf ----------------
-export function chaptersBlockHtml() {
-  const list = chapterList();
-  return `<section class="block chapters-block" data-tour="chapters">
-    <h3 class="block-title">${icon('layers')} ${esc(t('ch.title'))}</h3>
-    <div class="ch-row">
-      ${list
-        .map(
-          (ch) => `<button class="ch-card" data-chapter="${ch.id}" aria-label="${esc(ch.title)}, ${esc(rangeLabel(ch))}">
-        <span class="ch-cover cface"></span><span class="ch-range">${esc(rangeLabel(ch, true))}</span></button>`,
-        )
-        .join('')}
-      <button class="ch-card add" data-act="newChapter"><span class="ch-cover">${icon('plus')}</span><span class="ch-range">${esc(t('ch.new'))}</span></button>
-    </div>
-  </section>`;
+// ---------------- the chapter shelf in the bookcase ----------------
+// a chapter stands like a book: its name down the spine, the year it began on a library sticker
+export const chapterBook = (ch) => asBook(ch);
+export function chapterSpineHtml(ch, ht, w) {
+  return `<button class="spine ch-spine" data-chapter="${ch.id}" style="height:${ht}px;width:${w}px" aria-label="${esc(ch.title)}, ${esc(rangeLabel(ch))}">${spineHtml(asBook(ch))}<span class="sp-year">${ch.start.slice(0, 4)}</span></button>`;
 }
 export function paintChapterCovers(root) {
-  for (const el of root.querySelectorAll('.ch-card[data-chapter]')) {
+  for (const el of root.querySelectorAll('.ch-spine[data-chapter]')) {
     const ch = getItem(K, el.dataset.chapter);
-    if (!ch) continue;
-    const cv = el.querySelector('.ch-cover');
-    applyCover(cv, asBook(ch));
-    cv.innerHTML = coverFaceHtml(asBook(ch));
+    if (ch) applyCover(el, asBook(ch));
   }
 }
 
@@ -192,8 +179,8 @@ export function chapterSheet(id = null) {
       result = await saveItem(K, { ...(cur ? { id: cur.id } : { story: '', milestones: [] }), title, start: d.start, end: d.end, color: d.color, cover: d.cover });
       s.close();
     });
+    // no focus on the name: on a phone the keyboard would cover the cover choices (same as a new book)
     paint();
-    if (!cur) setTimeout(() => form.querySelector('[name=title]')?.focus(), 50);
   });
 }
 

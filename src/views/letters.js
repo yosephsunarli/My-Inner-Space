@@ -39,23 +39,26 @@ export function calendarLink(l) {
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
-// ---------------- the letterbox on the shelf ----------------
-export function letterboxHtml() {
+// ---------------- the letter shelf in the bookcase ----------------
+// one envelope per unopened letter (up to four, a blank one when there are none) and a note saying
+// what waits; a letter whose day has come wiggles
+export function letterShelfHtml() {
   const all = letterList();
   const sealed = all.filter((l) => isSealed(l));
   const due = dueLetters();
+  const waiting = sealed.length + due.length;
   const line = due.length
     ? `<b>${esc(t('lt.ready', due.length))}</b>`
     : sealed.length
       ? `<b>${esc(t('lt.sealedN', sealed.length))}</b><small>${esc(t('lt.next', formatShort(sealed[0].openOn)))}</small>`
       : `<b>${esc(t('lt.write'))}</b>`;
-  return `<section class="block letters-block" data-tour="letters">
-    <h3 class="block-title">${icon('mail')} ${esc(t('lt.title'))}</h3>
-    <button class="letterbox ${due.length ? 'due' : ''}" data-act="letters">
-      <span class="lb-art" aria-hidden="true"><span class="lb-env"></span>${due.length ? `<span class="lb-badge">${due.length}</span>` : ''}</span>
-      <span class="lb-text">${line}</span>${icon('right', 'lb-go')}
-    </button>
-  </section>`;
+  const n = Math.max(1, Math.min(4, waiting));
+  const tilt = [-4, 3, -2, 4];
+  const envs = Array.from({ length: n }, (_, i) => `<i class="env ${waiting ? '' : 'blank'}" style="bottom:${i * 7}px;transform:rotate(${tilt[i]}deg)"></i>`).join('');
+  return `<button class="lt-pile ${due.length ? 'due' : ''}" data-act="letters" aria-label="${esc(t('lt.title'))}">
+    <span class="lt-stack" aria-hidden="true" style="height:${50 + (n - 1) * 7}px">${envs}${due.length ? `<span class="lb-badge">${due.length}</span>` : ''}</span>
+    <span class="lt-note">${line}</span>
+  </button>`;
 }
 
 // ---------------- write ----------------

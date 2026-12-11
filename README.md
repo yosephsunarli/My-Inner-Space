@@ -92,11 +92,11 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   jatuh, dikejar, aneh), mood-nya "Pas bangun", tombol suara & audio di depan toolbar, tombolnya "Catat mimpi".
   Tahan ikon app (setelah di-install) → shortcut **Catat mimpi** (buka halaman hari ini di buku mimpi, dibikin
   kalau belum ada) dan **Tulis hari ini**
-- **Bab hidup** (di Rak, di bawah lemari): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
+- **Bab hidup** (rak sendiri di lemari, berdiri kayak buku dengan stiker tahun mulainya; kalau penuh nyambung ke rak berikutnya): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
   sampul dengan pilihan yang sama persis kayak sampul buku (warna + warna lain, motif atau foto, stiker). Semua halaman di rentang itu (dari buku mana pun) otomatis masuk: jumlah halaman &
   kata, mood paling sering, foto-fotonya, daftar halamannya. Plus cerita bab dan momen penting (garis waktu).
   Bab boleh tumpang tindih
-- **Surat ke masa depan** (kotak surat di Rak): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /
+- **Surat ke masa depan** (rak paling bawah di lemari: tumpukan amplop bersegel + catatan kecil): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /
   tanggal sendiri, lalu disegel: isinya nggak bisa dibaca sebelum harinya. Ada tombol pengingat Google Calendar
   (cuma tanggal + judul umum, isi surat nggak ikut). Pas harinya, surat muncul di atas kalender dan dibuka
   dengan animasi amplop. Draf surat yang belum disegel disimpan di HP
@@ -107,7 +107,7 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Atur → **Traktir kopi** (Ko-fi) di bawah versi
 - **Tampilan lebar** (tablet landscape & PC, mulai 900 px lebar dan 560 px tinggi; HP yang dimiringin tetap tampilan HP):
   tab bar jadi menu samping di kiri (Atur di bawah), Kalender jadi dua kolom (kalender + streak | kenangan +
-  halaman bulan ini), Mood & Atur kartunya dua kolom, hasil Cari dua kolom, Bab hidup di samping kotak surat,
+  halaman bulan ini), Mood & Atur kartunya dua kolom, hasil Cari dua kolom,
   halaman bab & surat selebar bacaan (760 px). Halaman nulis: menu samping tetap ada, kertas di tengah (maks 680 px)
   dengan toolbar nempel di bawahnya, dan di sebelah kirinya ada kalender kecil + daftar halaman bulan itu
   (klik hari lain = pindah halaman di tempat, tombol back tetap balik ke beranda). Di 900–1100 px menu samping
