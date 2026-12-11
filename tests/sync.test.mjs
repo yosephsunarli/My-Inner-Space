@@ -487,3 +487,67 @@ test('sync manager: after a failed sync on a bad line it tries again by itself',
   assert.ok(a.live().every((e) => !e.dirty));
   assert.deepEqual(states.filter((s) => s.startsWith('error')), ['error+retry', 'error+retry']);
 });
+
+// chapters + letters: the same device plus the list part of store.js's syncAdapter
+function withLists(d) {
+  const lists = { chapters: new Map(), letters: new Map() };
+  const listUs = {};
+  return Object.assign(d, {
+    lists,
+    listRaw: (k) => [...lists[k].values()],
+    listU: async (k) => listUs[k] || 0,
+    async applyRemoteList(k, items) {
+      for (const x of items) lists[k].set(x.id, { ...x, dirty: false });
+    },
+    async markListSynced(k, sent, u) {
+      for (const x of sent) {
+        const c = lists[k].get(x.id);
+        if (c?.dirty && c.updatedAt === x.updatedAt) lists[k].set(x.id, { ...c, dirty: false });
+      }
+      listUs[k] = u;
+    },
+    put(k, id, data) {
+      const c = lists[k].get(id);
+      lists[k].set(id, { ...(c || { createdAt: tick() }), ...data, id, updatedAt: tick(), deleted: false, dirty: true });
+    },
+    del(k, id) {
+      lists[k].set(id, { id, updatedAt: tick(), deleted: true, dirty: true });
+    },
+  });
+}
+
+test('chapters and letters sync item by item; an unchanged list file is not downloaded again', async () => {
+  const drive = fakeDrive();
+  const a = withLists(device('a'));
+  const b = withLists(device('b'));
+  a.put('chapters', 'c1', { title: 'Kuliah' });
+  a.put('letters', 'l1', { text: 'halo', openOn: '2027-12-11' });
+  await syncOnce({ drive, store: a });
+  assert.ok([...drive.files.values()].some((f) => f.name === 'chapters.json'));
+  assert.ok([...drive.files.values()].some((f) => f.name === 'letters.json'));
+  assert.ok(a.listRaw('chapters').every((x) => !x.dirty));
+  await syncOnce({ drive, store: b });
+  assert.equal(b.lists.chapters.get('c1').title, 'Kuliah');
+  assert.equal(b.lists.letters.get('l1').text, 'halo');
+
+  // two phones change different chapters (and the same one): newest wins per chapter, nothing is lost
+  a.put('chapters', 'c2', { title: 'Kerja' });
+  b.put('chapters', 'c3', { title: 'Nikah' });
+  b.put('chapters', 'c1', { title: 'Kuliah S1' });
+  await syncOnce({ drive, store: a });
+  await syncOnce({ drive, store: b });
+  await syncOnce({ drive, store: a });
+  for (const d of [a, b]) assert.deepEqual(d.listRaw('chapters').map((x) => x.title).sort(), ['Kerja', 'Kuliah S1', 'Nikah']);
+
+  // a deletion travels
+  a.del('letters', 'l1');
+  await syncOnce({ drive, store: a });
+  await syncOnce({ drive, store: b });
+  assert.equal(b.lists.letters.get('l1').deleted, true);
+
+  // nothing changed: only books.json is read again
+  const before = drive.calls.download;
+  const st = await syncOnce({ drive, store: a });
+  assert.equal(drive.calls.download - before, 1);
+  assert.equal(st.lists, 0);
+});

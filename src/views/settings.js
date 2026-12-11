@@ -9,6 +9,7 @@ import { showPinPad } from '../lock.js';
 import { pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast } from '../ui.js';
 import { resetTours } from '../tour.js';
+import { canInstall, onInstallChange } from '../install.js';
 
 export function renderSettings(root, app) {
   const view = h('<div class="view settings-view"></div>');
@@ -48,6 +49,13 @@ export function renderSettings(root, app) {
       <h1 class="page-title">${esc(t('tab.settings'))}</h1>
 
       <section class="card" data-tour="acc"><h2 class="card-title">${icon('cloud')} ${esc(t('acc.title'))}</h2><div class="acc-box"></div></section>
+
+      ${
+        canInstall()
+          ? `<section class="card"><h2 class="card-title">${icon('phone')} ${esc(t('inst.title'))}</h2>
+        <button class="btn primary wide" data-act="install">${icon('download')} ${esc(t('inst.btn'))}</button></section>`
+          : ''
+      }
 
       <section class="card" data-tour="pin"><h2 class="card-title">${icon('lock')} ${esc(t('pin.title'))}</h2>
         ${
@@ -94,7 +102,9 @@ export function renderSettings(root, app) {
       </section>
 
       <p class="about">${t('set.about', __APP_VERSION__)}</p>
-      <button class="about-btn" data-act="tour">${esc(t('tour.again'))}</button>`;
+      <a class="btn kofi" href="https://ko-fi.com/Q8U62AZYPA" target="_blank" rel="noopener">${icon('coffee')} ${esc(t('set.kofi'))}</a>
+      <button class="about-btn" data-act="tour">${esc(t('tour.again'))}</button>
+      <button class="about-btn wide-only" data-act="keys">${esc(t('kb.title'))}</button>`;
     if (unsub) unsub();
     unsub = app.sync.subscribe((s) => {
       const box = view.querySelector('.acc-box');
@@ -143,6 +153,8 @@ export function renderSettings(root, app) {
       draw();
     }
     if (act === 'sync') app.sync.run({ interactive: true });
+    if (act === 'install') app.install();
+    if (act === 'keys') app.shortcuts();
     if (act === 'tour') {
       resetTours();
       window.scrollTo(0, 0);
@@ -192,5 +204,12 @@ export function renderSettings(root, app) {
   });
 
   draw();
-  return { redraw: draw, cleanup: () => unsub?.() };
+  const unInstall = onInstallChange(() => draw());
+  return {
+    redraw: draw,
+    cleanup: () => {
+      unsub?.();
+      unInstall();
+    },
+  };
 }

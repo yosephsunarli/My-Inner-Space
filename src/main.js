@@ -11,7 +11,7 @@ import '@fontsource/courier-prime/700.css';
 import './styles.css';
 
 import { h, esc, todayStr, isDateStr } from './util.js';
-import { initStore, liveBooks, getBook, syncAdapter, pendingCount, onStoreChange, resetSyncState, wipeAll, relabelAutoBooks, getMedia, gcMedia } from './store.js';
+import { initStore, liveBooks, getBook, createBook, syncAdapter, pendingCount, onStoreChange, resetSyncState, wipeAll, relabelAutoBooks, getMedia, gcMedia } from './store.js';
 import { t, getLang, setLang, locale } from './i18n.js';
 import * as google from './google.js';
 import { createDrive } from './drive.js';
@@ -26,8 +26,13 @@ import { renderSearch } from './views/search.js';
 import { renderStats } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
 import { renderShelf } from './views/shelf.js';
+import { renderChapter } from './views/chapter.js';
+import { renderLetters } from './views/letters.js';
+import { renderRecap } from './views/recap.js';
+import { renderSideCal } from './views/sidecal.js';
 import { applyCover } from './cover.js';
 import { showTour, closeTour } from './tour.js';
+import { canInstall, install, onInstallChange } from './install.js';
 
 const root = document.getElementById('app');
 
@@ -77,6 +82,11 @@ const app = {
   },
   applyLook,
   showTour: () => maybeTour(0),
+  shortcuts: () => shortcutsSheet(),
+  async install() {
+    const r = await install();
+    if (r === 'ios') iosInstallSteps();
+  },
   async setLang(l) {
     if (l === getLang()) return;
     setLang(l);
@@ -113,6 +123,12 @@ const shell = h(`<div class="shell">
     <span class="lang-slot"></span>
     <button class="sync-chip" aria-live="polite"></button>
   </header>
+  <div class="install-bar" hidden>
+    <img class="ib-icon" src="/icon-192.png" alt="">
+    <span class="ib-text"></span>
+    <button class="btn primary ib-go"></button>
+    <button class="icon-btn ib-x">${icon('close')}</button>
+  </div>
   <main class="main"></main>
   <nav class="tabbar"></nav>
 </div>`);
@@ -138,9 +154,40 @@ function renderShellText() {
   bookBtn.setAttribute('aria-label', t('shell.switchBook'));
   tabbar.setAttribute('aria-label', t('shell.nav'));
   langSlot.innerHTML = langToggle('mini');
-  tabbar.innerHTML = TABS.map(([id, href, ic, key]) => `<a href="${href}" data-tab="${id}">${icon(ic)}<span>${esc(t(key))}</span></a>`).join('');
+  tabbar.innerHTML = `<span class="tb-brand" aria-hidden="true"><img src="/icon-192.png" alt="">My Inner Space</span>` + TABS.map(([id, href, ic, key]) => `<a href="${href}" data-tab="${id}" title="${esc(t(key))}">${icon(ic)}<span>${esc(t(key))}</span></a>`).join('');
   renderHeader();
+  renderInstallBar();
   if (app.sync) renderChip(app.sync.state());
+}
+
+// ---------------- install as an app ----------------
+// A slim bar on the first screen while the browser can install the app; × hides it for good
+// (Atur keeps a button).
+const installBar = shell.querySelector('.install-bar');
+function renderInstallBar() {
+  installBar.querySelector('.ib-text').textContent = t('inst.bar');
+  installBar.querySelector('.ib-go').textContent = t('inst.go');
+  installBar.querySelector('.ib-x').setAttribute('aria-label', t('inst.hide'));
+  installBar.hidden = !(canInstall() && !localStorage.getItem('lembar.installHide') && current?.name === homeView());
+}
+installBar.addEventListener('click', (e) => {
+  if (e.target.closest('.ib-go')) app.install();
+  if (e.target.closest('.ib-x')) {
+    localStorage.setItem('lembar.installHide', '1');
+    renderInstallBar();
+  }
+});
+onInstallChange((what) => {
+  renderInstallBar();
+  if (what === 'installed') toast(t('inst.done'));
+});
+function iosInstallSteps() {
+  openSheet({
+    title: t('inst.iosTitle'),
+    body: `<ol class="inst-steps">
+      <li><span class="is-n">1</span><span>${t('inst.ios1')}</span>${icon('share')}</li>
+      <li><span class="is-n">2</span><span>${t('inst.ios2')}</span>${icon('plusbox')}</li></ol>`,
+  });
 }
 
 function renderHeader() {
@@ -316,6 +363,13 @@ async function doRoute() {
   window.scrollTo(0, 0);
 
   let name = parts[0] || 'home';
+  if (name === 'mimpi' || name === 'hari-ini') {
+    let b = name === 'mimpi' ? liveBooks().find((x) => x.kind === 'dream') : getBook(app.bookId);
+    if (!b) b = await createBook({ name: t('book.dream'), kind: 'dream' });
+    app.setBook(b.id);
+    go(`#/tulis/${todayStr()}`, { replace: true });
+    return;
+  }
   if (name === 'tulis') {
     const date = parts[1];
     if (!isDateStr(date) || date > todayStr()) {
@@ -323,7 +377,17 @@ async function doRoute() {
       return;
     }
     app.month = date.slice(0, 7);
-    current = { name, cleanup: renderEntry(main, app, date) };
+    const split = h('<div class="split"><aside class="split-side"></aside><div class="split-main"></div></div>');
+    main.appendChild(split);
+    const sideDone = renderSideCal(split.querySelector('.split-side'), app, date);
+    const entryDone = renderEntry(split.querySelector('.split-main'), app, date);
+    current = {
+      name,
+      cleanup: async () => {
+        sideDone();
+        await entryDone();
+      },
+    };
   } else if (name === 'cari') {
     renderSearch(main, app, params.get('q') || '', { person: params.get('p'), fav: params.get('fav') === '1' });
     current = { name };
@@ -333,6 +397,12 @@ async function doRoute() {
   } else if (name === 'rak') {
     const v = renderShelf(main, app);
     current = { name, redraw: v.redraw, cleanup: v.cleanup };
+  } else if (name === 'bab' && parts[1]) {
+    current = { name, cleanup: renderChapter(main, app, parts[1]) };
+  } else if (name === 'surat') {
+    current = { name, cleanup: renderLetters(main, app) };
+  } else if (name === 'rekap' && /^\d{4}$/.test(parts[1] || '')) {
+    current = { name, cleanup: renderRecap(main, app, parts[1]) };
   } else if (name === 'atur') {
     const v = renderSettings(main, app);
     current = { name, redraw: v.redraw, cleanup: v.cleanup };
@@ -342,8 +412,10 @@ async function doRoute() {
     current = { name, redraw: v.redraw };
   }
   shell.dataset.view = name;
-  for (const a of shell.querySelectorAll('[data-tab]')) a.classList.toggle('on', a.dataset.tab === name);
+  const tab = { bab: 'rak', surat: 'rak', rekap: 'mood' }[name] || name;
+  for (const a of shell.querySelectorAll('[data-tab]')) a.classList.toggle('on', a.dataset.tab === tab);
   renderHeader();
+  renderInstallBar();
   maybeTour();
 }
 
@@ -357,6 +429,58 @@ function maybeTour(delay = 650) {
     showTour(current.name);
   }, delay);
 }
+
+// ---------------- keyboard (PC, tablet with a keyboard) ----------------
+//   /  or Ctrl+K   search          N   write today        ← →   previous / next month
+//   ?              this list       Ctrl+S on a page: save now (in entry.js)      Esc closes sheets
+const typing = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
+async function openSearch() {
+  if (current?.name !== 'cari') await switchTab('#/cari');
+  await routing;
+  main.querySelector('.search-box input')?.focus();
+}
+function shortcutsSheet() {
+  const mod = MAC ? '⌘' : 'Ctrl';
+  const k = (...keys) => keys.map((x) => `<kbd>${esc(x)}</kbd>`).join(' ');
+  const rows = [
+    [`${k('/')} · ${k(mod, 'K')}`, t('kb.search')],
+    [k('N'), t('kb.write')],
+    [`${k('←')} ${k('→')}`, t('kb.month')],
+    [k(mod, 'S'), t('kb.save')],
+    [k('Esc'), t('kb.close')],
+    [k('?'), t('kb.help')],
+  ];
+  openSheet({ title: t('kb.title'), body: `<dl class="kb-list">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` });
+}
+document.addEventListener('keydown', (e) => {
+  if (locked || e.defaultPrevented || e.isComposing) return;
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const busy = document.querySelector('dialog[open], .stage, .recap-view, .welcome');
+  if (mod && !e.altKey && !e.shiftKey && key === 'k') {
+    e.preventDefault();
+    if (!busy) openSearch();
+    return;
+  }
+  if (busy || mod || e.altKey || typing(e.target)) return;
+  if (key === '/') {
+    e.preventDefault();
+    openSearch();
+  } else if (key === '?') {
+    e.preventDefault();
+    shortcutsSheet();
+  } else if (key === 'n' && current?.name !== 'tulis') {
+    e.preventDefault();
+    go(`#/tulis/${todayStr()}`);
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const b = main.querySelector(`[data-act=${key === 'ArrowLeft' ? 'prev' : 'next'}]`);
+    if (b && !b.disabled) {
+      e.preventDefault();
+      b.click();
+    }
+  }
+});
 
 // back/forward (the phone's back button) and typed addresses
 window.addEventListener('hashchange', () => {

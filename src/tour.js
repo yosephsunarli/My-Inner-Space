@@ -20,6 +20,8 @@ const TOURS = {
   rak: [
     { el: '.bookcase', k: 'shelf' },
     { el: '.spine.add', k: 'newBook' },
+    { el: '.chapters-block', k: 'chapters' },
+    { el: '.letters-block', k: 'letters' },
   ],
   cari: [
     { el: '.search-box', k: 'search' },

@@ -3,6 +3,8 @@
 // Drive layout (appDataFolder, invisible in the Drive UI, only this app can read it):
 //   books.json              { v, books: [...] }                appProperties { k: 'b', u }
 //   entry_<entryId>.json    { v, meta: {...}, body: {...} }    appProperties { k: 'e', id, u }
+//   chapters.json           { v, items: [...] }                appProperties { k: 'l', key, u }
+//   letters.json            (same, for letters)
 //   media_<mediaId>         a video (binary)                   appProperties { k: 'm', id, c }
 //     uploaded once, when a page uses it; downloaded only when it is played on another device;
 //     removed a week after no page uses it any more (c = when it was made)
@@ -25,6 +27,8 @@ export class AuthError extends Error {
 export const BOOKS_FILE = 'books.json';
 export const entryFileName = (id) => `entry_${id}.json`;
 export const mediaFileName = (id) => `media_${id}`;
+export const LIST_FILES = ['chapters', 'letters'];
+export const listFileName = (key) => `${key}.json`;
 const MEDIA_KEEP_MS = 7 * 86400000;
 
 function entryPayload(meta, body) {
@@ -70,17 +74,25 @@ export function slowLine() {
 }
 
 export async function syncOnce({ drive, store, onProgress = () => {}, slow = false }) {
-  const stats = { up: 0, down: 0, delRemote: 0, delLocal: 0, books: 0, mediaUp: 0, mediaDel: 0, mediaLater: 0 };
+  const stats = { up: 0, down: 0, delRemote: 0, delLocal: 0, books: 0, lists: 0, mediaUp: 0, mediaDel: 0, mediaLater: 0 };
   const files = await drive.list();
 
   const remoteEntries = new Map();
   const remoteMedia = new Map();
   let booksFile = null;
+  const listFiles = new Map();
   const dupes = [];
   for (const f of files) {
     const u = Number(f.appProperties?.u || 0);
     const rf = { ...f, u };
-    if (f.name === BOOKS_FILE) {
+    const listKey = LIST_FILES.find((k) => f.name === listFileName(k));
+    if (listKey) {
+      const prev = listFiles.get(listKey);
+      if (!prev || u > prev.u) {
+        if (prev) dupes.push(prev);
+        listFiles.set(listKey, rf);
+      } else dupes.push(rf);
+    } else if (f.name === BOOKS_FILE) {
       if (!booksFile || u > booksFile.u) {
         if (booksFile) dupes.push(booksFile);
         booksFile = rf;
@@ -131,6 +143,34 @@ export async function syncOnce({ drive, store, onProgress = () => {}, slow = fal
     if (booksFile) await drive.update(booksFile.id, props, payload);
     else await drive.create(BOOKS_FILE, props, payload);
     stats.books++;
+  }
+
+  // ---- lists (chapters, letters): one small file each, merged item by item like the books ----
+  // The file is only downloaded when another device changed it since this one last saw it.
+  for (const key of store.listRaw ? LIST_FILES : []) {
+    const file = listFiles.get(key) || null;
+    const local = store.listRaw(key);
+    let merged = local;
+    if (file && file.u !== (await store.listU(key))) {
+      const remote = (await drive.download(file.id, file.size))?.items || [];
+      merged = mergeBooks(local, remote);
+      const lmap = new Map(local.map((x) => [x.id, x]));
+      const toLocal = merged.filter((x) => !lmap.get(x.id) || lmap.get(x.id).updatedAt < x.updatedAt);
+      if (toLocal.length) await store.applyRemoteList(key, toLocal);
+      stats.lists += toLocal.length;
+      const rmap = new Map(remote.map((x) => [x.id, x]));
+      if (!merged.some((x) => !rmap.get(x.id) || rmap.get(x.id).updatedAt < x.updatedAt)) {
+        await store.markListSynced(key, merged, file.u); // what this device already sent counts as sent
+        continue;
+      }
+    } else if (file ? !local.some((x) => x.dirty) : !local.length) continue;
+    const items = merged.map(({ dirty, ...x }) => x);
+    const u = Math.max(Date.now(), (file?.u || 0) + 1); // never the stamp it replaces, even within one ms
+    const props = { k: 'l', key, u: String(u) };
+    if (file) await drive.update(file.id, props, { v: 1, items });
+    else await drive.create(listFileName(key), props, { v: 1, items });
+    await store.markListSynced(key, items, u);
+    stats.lists++;
   }
 
   // ---- entries ----

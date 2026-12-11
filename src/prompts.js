@@ -109,31 +109,67 @@ const EN = [
   'What turned out easier today than you expected?',
 ];
 
+// Questions for a dream book's empty page.
+const DREAM_ID = [
+  'Kamu lagi di mana di mimpi itu?',
+  'Siapa aja yang muncul? Kamu kenal mereka?',
+  'Perasaan apa yang paling kuat di mimpi itu?',
+  'Apa yang paling aneh atau nggak masuk akal?',
+  'Gimana mimpinya berakhir, atau kamu kebangun pas bagian apa?',
+  'Ada warna, suara, atau bau yang masih kamu ingat?',
+  'Mimpi ini mirip sama kejadian atau pikiran kemarin?',
+  'Kalau mimpi ini film, judulnya apa?',
+  'Ada benda atau tempat yang muncul berulang?',
+  'Kamu sadar lagi mimpi nggak? Bisa ngatur jalannya?',
+  'Apa yang pengin kamu lakuin kalau bisa balik ke mimpi itu?',
+  'Tulis aja potongan-potongan yang masih nyangkut, nggak usah urut.',
+];
+const DREAM_EN = [
+  'Where were you in the dream?',
+  'Who showed up? Did you know them?',
+  'What was the strongest feeling in the dream?',
+  'What was the strangest or least logical part?',
+  'How did it end, or where did you wake up?',
+  'Any colours, sounds or smells you still remember?',
+  'Is it like something that happened or that you thought about yesterday?',
+  'If this dream were a film, what would it be called?',
+  'Was there a thing or a place that kept coming back?',
+  'Did you know you were dreaming? Could you steer it?',
+  'What would you do if you could go back into that dream?',
+  'Just write the bits that stuck, in any order.',
+];
+const SETS = { day: [ID, EN], dream: [DREAM_ID, DREAM_EN] };
+const listOf = (set) => SETS[set] || SETS.day;
+
 export const PROMPT_COUNT = ID.length;
 
-export function promptText(i) {
-  const list = getLang() === 'en' ? EN : ID;
+// set: 'day' (default) or 'dream'
+export function promptText(i, set) {
+  const [id, en] = listOf(set);
+  const list = getLang() === 'en' ? en : id;
   return list[i] ?? list[0];
 }
 
 // The question shown on an empty page: stable for a date (optionally skipping recent ones).
-export function pickPrompt(dateStr, recent = []) {
+export function pickPrompt(dateStr, recent = [], set) {
+  const [list] = listOf(set);
   let n = 0;
   for (const c of dateStr) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   const used = new Set(recent);
-  for (let k = 0; k < ID.length; k++) {
-    const i = (n + k) % ID.length;
+  for (let k = 0; k < list.length; k++) {
+    const i = (n + k) % list.length;
     if (!used.has(i)) return i;
   }
-  return n % ID.length;
+  return n % list.length;
 }
 
 // Another question, never the same one twice in a row.
-export function randomPrompt(except = -1) {
-  let i = Math.floor(Math.random() * ID.length);
-  if (i === except) i = (i + 1 + Math.floor(Math.random() * (ID.length - 1))) % ID.length;
+export function randomPrompt(except = -1, set) {
+  const [list] = listOf(set);
+  let i = Math.floor(Math.random() * list.length);
+  if (i === except) i = (i + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
   return i;
 }
 
 // for tests: both languages must line up one to one
-export const _lists = { ID, EN };
+export const _lists = { ID, EN, DREAM_ID, DREAM_EN };

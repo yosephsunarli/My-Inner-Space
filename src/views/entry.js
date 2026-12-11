@@ -20,10 +20,12 @@ import { VIDEO_MAX_MB, probeVideo } from '../video.js';
 export function renderEntry(root, app, date) {
   const book = getBook(app.bookId);
   const id = entryId(book.id, date);
+  const dream = book.kind === 'dream'; // a dream book: dream questions, dream tags, voice tools first
   let alive = true;
   let editor = null;
   let voice = null;
-  let promptIdx = pickPrompt(date);
+  const pset = dream ? 'dream' : 'day';
+  let promptIdx = pickPrompt(date, [], pset);
   const state = { title: '', mood: null, tags: [], people: [], fav: false, bg: null, content: null, stickers: [], place: null, weather: null, existed: false };
 
   const d = parseDate(date);
@@ -46,7 +48,7 @@ export function renderEntry(root, app, date) {
           <button class="mood-btn" data-act="mood" aria-label="${esc(t('entry.pickMood'))}"></button>
         </div>
         <div class="title-row">
-          <textarea class="title-input" rows="1" maxlength="120" placeholder="${esc(t('entry.titlePh'))}" aria-label="${esc(t('entry.titleLabel'))}"></textarea>
+          <textarea class="title-input" rows="1" maxlength="120" placeholder="${esc(t(dream ? 'dream.titlePh' : 'entry.titlePh'))}" aria-label="${esc(t('entry.titleLabel'))}"></textarea>
           <button class="fav-btn" data-act="fav" aria-pressed="false" aria-label="${esc(t('fav.add'))}">${icon('star')}</button>
         </div>
         <div class="tag-field" role="group" aria-label="${esc(t('tag.label'))}">
@@ -74,6 +76,7 @@ export function renderEntry(root, app, date) {
       <div class="tool-panel" hidden><div class="tp-row"></div></div>
       <div class="toolbar-inner">
         <div class="tool-scroll">
+          ${dream ? `${voiceSupported ? tool('mic', 'mic', t('entry.voice')) : ''}${tool('audio', 'wave', t('aud.title'))}<span class="tool-sep"></span>` : ''}
           ${TOOLS.map((x) => `<button class="tool" data-tool="${x.id}" aria-label="${esc(x.label)}" title="${esc(x.label)}">${icon(x.icon)}</button>`).join('')}
           <span class="tool-sep"></span>
           ${tool('font', 'type', t('style.font'))}
@@ -81,9 +84,9 @@ export function renderEntry(root, app, date) {
           <span class="tool-sep"></span>
           ${tool('image', 'image', t('entry.addPhoto'))}
           ${tool('sticker', 'sticker', t('stk.title'))}
-          ${tool('audio', 'wave', t('aud.title'))}
+          ${dream ? '' : tool('audio', 'wave', t('aud.title'))}
           ${tool('video', 'video', t('vid.title'))}
-          ${voiceSupported ? tool('mic', 'mic', t('entry.voice')) : ''}
+          ${voiceSupported && !dream ? tool('mic', 'mic', t('entry.voice')) : ''}
           ${tool('prompt', 'bulb', t('prompt.needIdea'))}
           ${tool('wx', 'cloudsun', t('wx.title'))}
           ${tool('bg', 'palette', t('bgsheet.title'))}
@@ -136,7 +139,7 @@ export function renderEntry(root, app, date) {
   // ---------- rendering bits ----------
   const renderMood = () => {
     const m = moodOf(state.mood);
-    moodBtn.innerHTML = m ? `<span class="mb-emoji">${m.emoji}</span><span class="mb-label">${esc(m.label)}</span>` : `<span class="mb-emoji add">+</span><span class="mb-label">${esc(t('entry.mood'))}</span>`;
+    moodBtn.innerHTML = m ? `<span class="mb-emoji">${m.emoji}</span><span class="mb-label">${esc(m.label)}</span>` : `<span class="mb-emoji add">+</span><span class="mb-label">${esc(t(dream ? 'dream.mood' : 'entry.mood'))}</span>`;
     moodBtn.classList.toggle('set', !!m);
   };
   const renderBg = () => applyBg(paper, resolveBg(state.bg, getBook(book.id)));
@@ -159,7 +162,7 @@ export function renderEntry(root, app, date) {
     !state.title.trim() && !state.mood && !state.stickers.length && (!editor || (editor.isEmpty && !/"type":"(image|audio|video)"/.test(JSON.stringify(editor.getJSON()))));
   const renderChip = () => {
     chip.hidden = !editor || !editor.isEmpty;
-    chip.querySelector('.pc-text').textContent = promptText(promptIdx);
+    chip.querySelector('.pc-text').textContent = promptText(promptIdx, pset);
   };
   // the top bar only says whether the page is saving or saved; the trash button is always there,
   // dimmed while the page has nothing to delete yet
@@ -202,14 +205,15 @@ export function renderEntry(root, app, date) {
   const knownTags = () => {
     const n = new Map();
     for (const e of allEntries()) if (e.id !== id) for (const x of e.tags || []) n.set(x, (n.get(x) || 0) + 1);
-    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => x);
+    const used = [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => x);
+    return dream ? [...new Set([...t('dream.tags'), ...used])] : used;
   };
   const renderSuggest = () => {
     const q = cleanTag(tagInput.value);
     const list = document.activeElement === tagInput && state.tags.length < TAG_MAX ? knownTags().filter((x) => !state.tags.includes(x) && (!q || x.includes(q))).slice(0, 8) : [];
     suggestEl.hidden = !list.length;
     suggestEl.innerHTML = list.length
-      ? `<small>${esc(t('tag.used'))}</small>${list.map((x) => `<button class="tag" data-sugg="${esc(x)}">#${esc(x)}</button>`).join('')}`
+      ? `<small>${esc(t(dream ? 'dream.tagsLabel' : 'tag.used'))}</small>${list.map((x) => `<button class="tag" data-sugg="${esc(x)}">#${esc(x)}</button>`).join('')}`
       : '';
   };
   const commitInput = () => {
@@ -358,7 +362,7 @@ export function renderEntry(root, app, date) {
     state.stickers = stickers.get();
     editor = createEditor(view.querySelector('.editor-host'), {
       content: state.content,
-      placeholder: t('entry.bodyPh'),
+      placeholder: t(dream ? 'dream.bodyPh' : 'entry.bodyPh'),
       onUpdate: () => {
         renderChip();
         changed();
@@ -509,19 +513,19 @@ export function renderEntry(root, app, date) {
 
   // ---------- writing prompt ----------
   function promptSheetOpen() {
-    let p = randomPrompt(promptIdx);
+    let p = randomPrompt(promptIdx, pset);
     const s = openSheet({
       title: t('prompt.needIdea'),
       body: `<blockquote class="prompt-big"></blockquote>
         <div class="sheet-actions"><button class="btn ghost" data-a="next">${icon('refresh')} ${esc(t('prompt.other'))}</button><button class="btn primary" data-a="use">${esc(t('prompt.useThis'))}</button></div>`,
     });
     const q = s.body.querySelector('.prompt-big');
-    q.textContent = promptText(p);
+    q.textContent = promptText(p, pset);
     s.body.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
-      if (a === 'next') q.textContent = promptText((p = randomPrompt(p)));
+      if (a === 'next') q.textContent = promptText((p = randomPrompt(p, pset)), pset);
       if (a === 'use') {
-        usePrompt(promptText(p));
+        usePrompt(promptText(p, pset));
         s.close();
       }
     });
@@ -543,7 +547,7 @@ export function renderEntry(root, app, date) {
   // ---------- sheets ----------
   function moodSheet() {
     const s = openSheet({
-      title: t('mood.question'),
+      title: t(dream ? 'dream.moodQ' : 'mood.question'),
       className: 'mood-sheet',
       body: `<div class="mood-grid">${MOODS.map(
         (m) => `<button class="mood-opt ${state.mood === m.key ? 'on' : ''}" data-mood="${m.key}"><span>${m.emoji}</span><small>${esc(m.label)}</small></button>`,
@@ -733,9 +737,9 @@ export function renderEntry(root, app, date) {
     if (act === 'book') app.pickBook();
     if (act === 'font' || act === 'size') togglePanel(act);
     if (act === 'prompt') promptSheetOpen();
-    if (act === 'use-prompt') usePrompt(promptText(promptIdx));
+    if (act === 'use-prompt') usePrompt(promptText(promptIdx, pset));
     if (act === 'next-prompt') {
-      promptIdx = randomPrompt(promptIdx);
+      promptIdx = randomPrompt(promptIdx, pset);
       renderChip();
     }
     if (act === 'image') pickFile().then((file) => file && insertImages([file]));
@@ -805,6 +809,13 @@ export function renderEntry(root, app, date) {
     if (document.visibilityState === 'hidden') save.flush();
   };
   document.addEventListener('visibilitychange', onHide);
+  const onSaveKey = (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault();
+    if (save.pending()) save.flush();
+    else if (state.existed) setStatus(t('entry.saved'), true);
+  };
+  document.addEventListener('keydown', onSaveKey);
   // the title's height depends on its font and width: measure again once fonts load or the screen changes size
   document.fonts?.ready.then(() => alive && autosize());
   window.addEventListener('resize', autosize);
@@ -812,6 +823,7 @@ export function renderEntry(root, app, date) {
   // ---------- cleanup ----------
   return async () => {
     document.removeEventListener('visibilitychange', onHide);
+    document.removeEventListener('keydown', onSaveKey);
     window.removeEventListener('resize', autosize);
     voice?.stop();
     if (tagInput.value.trim()) commitInput();

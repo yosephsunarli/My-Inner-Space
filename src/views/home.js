@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { moodOf } from '../moods.js';
 import { entriesOfBook, allEntries, getEntry, entryId, getBook, setFav } from '../store.js';
 import { icon, monthPicker } from '../ui.js';
+import { dueBannerHtml, openLetter } from './letters.js';
 
 export function renderHome(root, app) {
   const today = todayStr();
@@ -44,7 +45,8 @@ export function renderHome(root, app) {
     const todayEntry = getEntry(entryId(book.id, today));
     const older = list.filter((e) => e.date < today);
 
-    view.innerHTML = `
+    view.innerHTML = `${dueBannerHtml()}
+      <div class="home-side">
       <section class="cal paper paper-krem" aria-label="${esc(t('tab.home'))}">
         <div class="cal-head">
           <button class="icon-btn" data-act="prev" aria-label="${esc(t('home.prevMonth'))}">${icon('left')}</button>
@@ -60,6 +62,8 @@ export function renderHome(root, app) {
         <div><strong>${st.current ? t('home.streak', st.current) : t('home.streakStart')}</strong>
         <small>${st.current && !st.wroteToday ? t('home.keepStreak') + ' · ' : ''}${t('home.record', st.longest)}</small></div>
       </section>
+      </div>
+      <div class="home-main">
 
       ${
         mems.length || older.length >= 5
@@ -79,8 +83,9 @@ export function renderHome(root, app) {
       </section>`
           : ''
       }
+      </div>
 
-      <button class="fab" data-date="${today}">${icon('pen')}<span>${todayEntry ? t('home.continueToday') : t('home.writeToday')}</span></button>`;
+      <button class="fab" data-date="${today}">${icon('pen')}<span>${book.kind === 'dream' ? t('dream.write') : todayEntry ? t('home.continueToday') : t('home.writeToday')}</span></button>`;
   }
 
   function memoryCard(label, e) {
@@ -115,6 +120,8 @@ export function renderHome(root, app) {
   }
 
   view.addEventListener('click', (e) => {
+    const letter = e.target.closest('[data-letter]');
+    if (letter) return openLetter(app, letter.dataset.letter);
     const star = e.target.closest('[data-fav]');
     if (star) {
       const on = !star.classList.contains('on');

@@ -11,6 +11,11 @@
 //   media    { id, blob, type, bytes, createdAt, driveId }   videos, kept apart from the page that shows
 //              them (a "video" node in the content names its media id; entries list them in meta.media)
 //   meta     key/value
+//   chapters { id, title, start 'YYYY-MM', end 'YYYY-MM'|null, color, cover, story, milestones[{id,date,text}],
+//              createdAt, updatedAt, deleted, dirty }      life chapters (see views/chapter.js)
+//   letters  { id, text, writtenOn, openOn 'YYYY-MM-DD', openedAt, createdAt, updatedAt, deleted, dirty }
+//              letters to the future self (see views/letters.js)
+// chapters and letters are small "lists": each syncs as one Drive file, merged item by item.
 import { openDB } from 'idb';
 import { uid, extractTags, cleanTags, countWords, cleanStickers, cleanPeople, cleanPerson, personKey } from './util.js';
 import { DEFAULT_BG, BOOK_COLORS } from './backgrounds.js';
@@ -32,9 +37,11 @@ function emit(detail) {
 let db = null;
 const books = new Map();
 const entries = new Map();
+export const LIST_KEYS = ['chapters', 'letters'];
+const lists = { chapters: new Map(), letters: new Map() };
 
 export async function initStore() {
-  db = await openDB('lembar', 2, {
+  db = await openDB('lembar', 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('entries', { keyPath: 'id' });
@@ -43,8 +50,13 @@ export async function initStore() {
         d.createObjectStore('meta');
       }
       if (oldVersion < 2) d.createObjectStore('media', { keyPath: 'id' });
+      if (oldVersion < 3) {
+        d.createObjectStore('chapters', { keyPath: 'id' });
+        d.createObjectStore('letters', { keyPath: 'id' });
+      }
     },
   });
+  for (const k of LIST_KEYS) for (const x of await db.getAll(k)) lists[k].set(x.id, x);
   for (const b of await db.getAll('books')) books.set(b.id, b);
   for (const e of await db.getAll('entries')) entries.set(e.id, e);
   if (!liveBooks().length) await createBook({ name: t('book.default'), auto: true });
@@ -58,7 +70,7 @@ export function getBook(id) {
   const b = books.get(id);
   return b && !b.deleted ? b : null;
 }
-export async function createBook({ name, color, bg, cover, auto = false }) {
+export async function createBook({ name, color, bg, cover, auto = false, kind }) {
   const now = Date.now();
   const used = new Set(liveBooks().map((b) => b.color));
   const b = {
@@ -72,6 +84,12 @@ export async function createBook({ name, color, bg, cover, auto = false }) {
     updatedAt: now,
     deleted: false,
   };
+  if (kind === 'dream') {
+    b.kind = 'dream';
+    if (!color) b.color = '#2f3b55';
+    if (!cover) b.cover = { pattern: 'bintang', photo: null, sticker: '🌙' };
+    if (!bg) b.bg = { type: 'preset', id: 'langit' };
+  }
   await db.put('books', b);
   books.set(b.id, b);
   emit({ books: true });
@@ -91,7 +109,7 @@ export async function updateBook(id, patch) {
 export async function relabelAutoBooks() {
   for (const b of [...books.values()]) {
     if (b.deleted) continue;
-    const key = ['book.default', 'book.new'].find((k) => S[k].includes(b.name));
+    const key = ['book.default', 'book.new', 'book.dream'].find((k) => S[k]?.includes(b.name));
     if (!key || b.name === t(key)) continue;
     const nb = { ...b, name: t(key) };
     await db.put('books', nb);
@@ -235,7 +253,36 @@ export async function deleteEntry(id, { silent = false } = {}) {
 
 export function pendingCount() {
   let n = [...entries.values()].filter((e) => e.dirty).length;
+  for (const k of LIST_KEYS) for (const x of lists[k].values()) if (x.dirty) n++;
   return n;
+}
+
+// ---------------- lists: chapters, letters ----------------
+export function listItems(key) {
+  return [...lists[key].values()].filter((x) => !x.deleted);
+}
+export function getItem(key, id) {
+  const x = lists[key].get(id);
+  return x && !x.deleted ? x : null;
+}
+// creates (no id) or updates (patch merged into the stored item)
+export async function saveItem(key, item) {
+  const now = Date.now();
+  const cur = item.id ? lists[key].get(item.id) : null;
+  const next = { ...(cur || { id: uid(), createdAt: now, deleted: false }), ...item, updatedAt: Math.max(now, (cur?.updatedAt || 0) + 1), dirty: true };
+  await db.put(key, next);
+  lists[key].set(next.id, next);
+  emit({ list: key, item: next.id });
+  return next;
+}
+export async function deleteItem(key, id) {
+  const cur = lists[key].get(id);
+  if (!cur) return;
+  // a tombstone with no content, so the other devices learn it is gone
+  const next = { id, createdAt: cur.createdAt, updatedAt: Math.max(Date.now(), cur.updatedAt + 1), deleted: true, dirty: true };
+  await db.put(key, next);
+  lists[key].set(id, next);
+  emit({ list: key, item: id });
 }
 
 // ---------------- meta ----------------
@@ -249,6 +296,7 @@ export async function setMeta(key, value) {
 // ---------------- backup ----------------
 export async function exportAll() {
   const out = { app: 'lembar', v: 1, exportedAt: new Date().toISOString(), books: liveBooks(), entries: [] };
+  for (const k of LIST_KEYS) out[k] = listItems(k).map(({ dirty, ...x }) => x);
   for (const e of allEntries()) {
     const body = await getBody(e.id);
     out.entries.push({ meta: cleanMeta(e), body: { content: body?.content || null, bg: body?.bg || null, stickers: body?.stickers || [] } });
@@ -288,7 +336,17 @@ export async function importAll(data) {
     await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, place: meta.place, weather: meta.weather, people: meta.people, fav: meta.fav });
     ne++;
   }
-  emit({ books: true, entry: '*' });
+  for (const k of LIST_KEYS) {
+    for (const x of Array.isArray(data[k]) ? data[k] : []) {
+      if (typeof x?.id !== 'string' || x.deleted) continue;
+      const cur = lists[k].get(x.id);
+      if (cur && cur.updatedAt >= x.updatedAt) continue;
+      const n = { ...x, updatedAt: Math.max(Date.now(), x.updatedAt || 0), dirty: true };
+      await db.put(k, n);
+      lists[k].set(n.id, n);
+    }
+  }
+  emit({ books: true, entry: '*', list: '*' });
   return { books: nb, entries: ne };
 }
 
@@ -305,15 +363,30 @@ export async function resetSyncState() {
     await db.put('entries', n);
     entries.set(e.id, n);
   }
-  emit({ entry: '*' });
+  for (const k of LIST_KEYS) {
+    await db.delete('meta', 'listU.' + k);
+    for (const x of [...lists[k].values()]) {
+      if (x.deleted) {
+        await db.delete(k, x.id);
+        lists[k].delete(x.id);
+        continue;
+      }
+      const n = { ...x, dirty: true };
+      await db.put(k, n);
+      lists[k].set(x.id, n);
+    }
+  }
+  emit({ entry: '*', list: '*' });
 }
 
 export async function wipeAll() {
-  const tx = db.transaction(['entries', 'bodies', 'books', 'meta', 'media'], 'readwrite');
-  for (const s of ['entries', 'bodies', 'books', 'meta', 'media']) tx.objectStore(s).clear();
+  const all = ['entries', 'bodies', 'books', 'meta', 'media', ...LIST_KEYS];
+  const tx = db.transaction(all, 'readwrite');
+  for (const s of all) tx.objectStore(s).clear();
   await tx.done;
   entries.clear();
   books.clear();
+  for (const k of LIST_KEYS) lists[k].clear();
   await createBook({ name: t('book.default'), auto: true });
   emit({ books: true, entry: '*' });
 }
@@ -424,5 +497,28 @@ export const syncAdapter = {
     await db.delete('books', id);
     books.delete(id);
     emit({ books: true, remote: true });
+  },
+  // lists (chapters, letters)
+  listRaw: (key) => [...lists[key].values()],
+  listU: async (key) => Number((await db.get('meta', 'listU.' + key)) || 0),
+  async applyRemoteList(key, items) {
+    for (const x of items) {
+      const n = { ...x, dirty: false };
+      await db.put(key, n);
+      lists[key].set(x.id, n);
+    }
+    if (items.length) emit({ list: key, remote: true });
+  },
+  // after an upload: what was sent is clean (unless it changed again meanwhile); u = the file's stamp
+  async markListSynced(key, sent, u) {
+    for (const x of sent) {
+      const cur = lists[key].get(x.id);
+      if (cur?.dirty && cur.updatedAt === x.updatedAt) {
+        const n = { ...cur, dirty: false };
+        await db.put(key, n);
+        lists[key].set(x.id, n);
+      }
+    }
+    await db.put('meta', u, 'listU.' + key);
   },
 };

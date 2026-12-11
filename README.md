@@ -8,7 +8,7 @@ yang sudah ada tidak hilang. File cadangan lama tetap bisa dipulihkan.)
 Diari harian mobile-first, tanpa iklan dan tanpa langganan. Catatan disimpan di HP (offline) dan
 disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada server/database sendiri).
 
-## Fitur v0.10
+## Fitur v0.12
 
 - Kalender bulanan, emoji mood tampil di tiap tanggal; tanggal yang ditulis tanpa mood dapat tanda pena kecil
   (geser kiri/kanan, panah, atau ketuk nama bulan buat pemilih bulan & tahun)
@@ -77,12 +77,42 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Ngetik pakai suara (ikut bahasa app, Chrome/Edge/Safari)
 - Kunci PIN 4 angka (cuma di HP itu; mengunci layar, **bukan** enkripsi)
 - Tema terang/gelap, unduh/pulihkan cadangan `.json`
-- Bisa di-install ke layar utama (PWA) dan dibuka offline. Kalau di-install, tarik-ke-bawah buat refresh dimatikan
+- Bisa di-install ke layar utama (PWA) dan dibuka offline. Di browser yang bisa install (Chrome, Edge, Samsung Internet)
+  muncul bar "Pasang" di layar pertama (× buat sembunyiin) dan kartu Aplikasi di Atur, yang buka prompt install
+  bawaan browser; di iPhone/iPad tombolnya nunjukin langkah Bagikan → Tambah ke Layar Utama. Kalau di-install,
+  tarik-ke-bawah buat refresh dimatikan
 - Tombol back HP kayak app biasa: dari tab mana pun balik ke layar pertama (Kalender atau Rak, sesuai Atur →
   Tampilan), back di layar pertama keluar dari app. Halaman catatan balik ke layar asalnya; lembar pilihan dan
   sampul buku di rak ketutup dulu. Riwayat browser dijaga pendek: layar pertama → tab lain → halaman
 - Tutorial singkat sekali per halaman (Kalender, Rak, Cari, Mood, Atur, halaman nulis) pas pertama dibuka:
   sorotan ke tombol utama, 1–4 langkah, bisa dilewati. Atur → "Lihat tutorial lagi" buat munculin ulang
+- **Buku mimpi**: pas bikin buku baru pilih Diari atau Mimpi. Buku mimpi langsung bersampul malam (biru tua,
+  bintang, 🌙, kertas langit), pertanyaannya soal mimpi, tag siap pakai (mimpi-buruk, lucid, berulang, terbang,
+  jatuh, dikejar, aneh), mood-nya "Pas bangun", tombol suara & audio di depan toolbar, tombolnya "Catat mimpi".
+  Tahan ikon app (setelah di-install) → shortcut **Catat mimpi** (buka halaman hari ini di buku mimpi, dibikin
+  kalau belum ada) dan **Tulis hari ini**
+- **Bab hidup** (di Rak, di bawah lemari): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
+  warna/stiker/foto sampul. Semua halaman di rentang itu (dari buku mana pun) otomatis masuk: jumlah halaman &
+  kata, mood paling sering, foto-fotonya, daftar halamannya. Plus cerita bab dan momen penting (garis waktu).
+  Bab boleh tumpang tindih
+- **Surat ke masa depan** (kotak surat di Rak): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /
+  tanggal sendiri, lalu disegel: isinya nggak bisa dibaca sebelum harinya. Ada tombol pengingat Google Calendar
+  (cuma tanggal + judul umum, isi surat nggak ikut). Pas harinya, surat muncul di atas kalender dan dibuka
+  dengan animasi amplop. Draf surat yang belum disegel disimpan di HP
+- **Rekap tahunan** (tab Mood): tahun ini mulai 1 Desember, tahun-tahun lalu kapan aja. Kartu-kartu yang bisa
+  digeser (atau ketuk kanan/kiri): jumlah halaman & hari, kata + halaman terpanjang, ritme per bulan + rekor
+  beruntun, mood, orang, tag, tempat & cuaca, foto, favorit, mimpi, bab & surat. Semua dihitung di HP, tanpa AI.
+  "Bagikan gambar" bikin satu gambar ringkasan (angka + mood, tanpa nama orang/tag)
+- Atur → **Traktir kopi** (Ko-fi) di bawah versi
+- **Tampilan lebar** (tablet landscape & PC, mulai 900 px lebar dan 560 px tinggi; HP yang dimiringin tetap tampilan HP):
+  tab bar jadi menu samping di kiri (Atur di bawah), Kalender jadi dua kolom (kalender + streak | kenangan +
+  halaman bulan ini), Mood & Atur kartunya dua kolom, hasil Cari dua kolom, Bab hidup di samping kotak surat,
+  halaman bab & surat selebar bacaan (760 px). Halaman nulis: menu samping tetap ada, kertas di tengah (maks 680 px)
+  dengan toolbar nempel di bawahnya, dan di sebelah kirinya ada kalender kecil + daftar halaman bulan itu
+  (klik hari lain = pindah halaman di tempat, tombol back tetap balik ke beranda). Di 900–1100 px menu samping
+  jadi ikon aja. Lembar pilihan jadi jendela di tengah (surat 640 px, sampul 560 px)
+- **Pintasan keyboard**: `/` atau Ctrl/⌘+K cari, `N` tulis hari ini, ← → ganti bulan, Ctrl/⌘+S simpan sekarang,
+  `?` daftar pintasan (juga ada di Atur, cuma di layar lebar). Gak jalan selagi ngetik atau ada jendela kebuka
 
 ## Jalanin di laptop
 
@@ -146,7 +176,7 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
   cara lama: token cuma 1 jam, lalu chip di pojok kanan atas jadi **"Ketuk untuk sinkron"** (satu ketukan,
   jendela Google muncul sebentar lalu menutup sendiri). Buat nyoba helper di laptop: isi
   `VITE_AUTH_URL=https://myinnerspace.netlify.app/api/google-token` di `.env.local`.
-- Isi Drive: `books.json` + satu file `entry_<buku>_<tanggal>.json` per catatan + `media_<id>` per video, di *appDataFolder*
+- Isi Drive: `books.json`, `chapters.json` (bab hidup), `letters.json` (surat) + satu file `entry_<buku>_<tanggal>.json` per catatan + `media_<id>` per video, di *appDataFolder*
   (tidak kelihatan di Drive biasa; ukurannya bisa dilihat di Drive → Setelan → Kelola aplikasi).
 - Kalau dua HP mengubah catatan yang sama sebelum sempat sinkron, yang **terakhir diubah** yang dipakai.
 - Koneksi lemah (misal 4G ~10 KB/s): tiap request ke Drive yang putus/macet dicoba lagi (3x, jeda 2/5/12 detik;
@@ -166,7 +196,9 @@ GitHub → `yosephsunarli/My-Inner-Space`, branch `main`.
 ## Struktur
 
 ```
-src/main.js          kerangka app, router (#/, #/rak, #/tulis/YYYY-MM-DD, #/cari?q=&p=orang&fav=1, #/mood, #/atur) + riwayat buat tombol back, kunci, sinkron
+src/main.js          kerangka app, router (#/, #/rak, #/tulis/YYYY-MM-DD, #/cari?q=&p=orang&fav=1, #/mood, #/atur,
+                     #/bab/<id>, #/surat, #/rekap/<tahun>, shortcut #/mimpi & #/hari-ini) + riwayat buat tombol back, kunci, sinkron
+src/install.js       tombol "Pasang" (prompt install browser, atau langkah iPhone)
 src/tour.js          tutorial sekali per halaman (sorotan + kartu, isinya di strings.js tour.*)
 src/store.js         IndexedDB + indeks di memori
 src/sync.js          algoritma sinkron (murni, dites di tests/sync.test.mjs) + pengatur status
@@ -176,7 +208,9 @@ src/weather.js       cuaca (Open-Meteo) + nama tempat (BigDataCloud)
 src/video.js         kartu video di editor; file videonya di IndexedDB "media"
 netlify/functions/   google-token.mjs: helper login (tukar kode, perpanjang token, cabut)
 src/editor.js        TipTap (ProseMirror)
-src/views/*.js       halaman: rak buku (+ editor sampul), kalender, catatan, cari, mood, atur
+src/views/*.js       halaman: rak buku (+ editor sampul), kalender, catatan, cari, mood, atur,
+                     chapter.js (bab hidup), letters.js (surat), recap.js (rekap tahunan),
+                     sidecal.js (kalender di samping halaman nulis, layar lebar)
 src/cover.js         warna, motif, stiker & foto sampul buku
 src/textstyle.js     daftar huruf & ukuran (tanda "font"/"size" di editor.js)
 src/stickers.js      stiker & foto di halaman (pilih, tempel, geser, ubah ukuran/putar)

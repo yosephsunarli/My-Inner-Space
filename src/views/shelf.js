@@ -6,7 +6,9 @@ import { liveBooks, getBook, createBook, updateBook, deleteBook, entriesOfBook, 
 import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, COVER_PATTERNS, STICKERS } from '../cover.js';
 import { PRESETS, BOOK_COLORS, applyBg } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
-import { icon, openSheet, confirmSheet, promptSheet, toast } from '../ui.js';
+import { icon, openSheet, confirmSheet, toast } from '../ui.js';
+import { chaptersBlockHtml, paintChapterCovers, chapterSheet } from './chapter.js';
+import { letterboxHtml } from './letters.js';
 
 const W = 220; // 3D book size in px
 const H = 300;
@@ -52,9 +54,17 @@ export function renderShelf(root, app) {
   const view = h(`<div class="view shelf-view">
     <h1 class="page-title">${esc(t('shelf.title'))}</h1>
     <div class="bookcase"><div class="bookcase-inner"></div></div>
+    <div class="shelf-extra"></div>
   </div>`);
   root.appendChild(view);
   const inner = view.querySelector('.bookcase-inner');
+  const extra = view.querySelector('.shelf-extra');
+
+  // life chapters + the letterbox
+  function drawExtra() {
+    extra.innerHTML = chaptersBlockHtml() + letterboxHtml();
+    paintChapterCovers(extra);
+  }
   let stage = null; // the open "look at the cover" overlay
 
   function draw() {
@@ -227,10 +237,19 @@ export function renderShelf(root, app) {
   view.addEventListener('click', async (e) => {
     const sp = e.target.closest('[data-book]');
     if (sp) return openStage(sp.dataset.book, sp);
+    const ch = e.target.closest('[data-chapter]');
+    if (ch) return app.go(`#/bab/${ch.dataset.chapter}`);
+    if (e.target.closest('[data-act=letters]')) return app.go('#/surat');
+    if (e.target.closest('[data-act=newChapter]')) {
+      const c = await chapterSheet();
+      if (!c) return;
+      app.sync.soon();
+      return app.go(`#/bab/${c.id}`);
+    }
     if (e.target.closest('[data-act=new]')) {
-      const name = await promptSheet({ title: t('book.new'), label: t('ce.name'), placeholder: t('shelf.namePh'), ok: t('shelf.create') });
-      if (!name) return;
-      const b = await createBook({ name, bg: getBook(app.bookId)?.bg });
+      const res = await newBookSheet();
+      if (!res) return;
+      const b = res.kind === 'dream' ? await createBook({ name: res.name, kind: 'dream' }) : await createBook({ name: res.name, bg: getBook(app.bookId)?.bg });
       app.sync.soon();
       draw();
       const spine = inner.querySelector(`[data-book="${b.id}"]`);
@@ -247,6 +266,7 @@ export function renderShelf(root, app) {
   document.addEventListener('click', onStage);
 
   const unsub = onStoreChange((d) => {
+    if (d.list) drawExtra();
     if (!d.books && !d.entry) return;
     if (stage) stage.paint();
     else draw();
@@ -255,6 +275,7 @@ export function renderShelf(root, app) {
   window.addEventListener('resize', onResize);
 
   draw();
+  drawExtra();
   return {
     redraw: () => (stage ? stage.paint() : draw()),
     cleanup: () => {
@@ -267,6 +288,44 @@ export function renderShelf(root, app) {
       stage = null;
     },
   };
+}
+
+// name + kind (diary or dreams) of a new book; resolves { name, kind } or null
+function newBookSheet() {
+  return new Promise((resolve) => {
+    let result = null;
+    let kind = 'diary';
+    const s = openSheet({
+      title: t('book.new'),
+      body: `<form class="stack">
+        <div class="field"><span>${esc(t('book.kind'))}</span><div class="seg" data-kind>
+          <button type="button" class="on" data-v="diary">${esc(t('book.kindDiary'))}</button><button type="button" data-v="dream">🌙 ${esc(t('book.kindDream'))}</button></div></div>
+        <label class="field"><span>${esc(t('ce.name'))}</span>
+        <input name="v" placeholder="${esc(t('shelf.namePh'))}" maxlength="40" autocomplete="off" required></label>
+        <div class="sheet-actions"><button type="button" class="btn ghost" data-a="no">${esc(t('common.cancel'))}</button>
+        <button class="btn primary">${esc(t('shelf.create'))}</button></div></form>`,
+      onClose: () => resolve(result),
+    });
+    const form = s.body.querySelector('form');
+    const input = form.querySelector('input');
+    setTimeout(() => input.focus(), 50);
+    form.querySelector('[data-kind]').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]');
+      if (!b) return;
+      kind = b.dataset.v;
+      for (const x of form.querySelectorAll('[data-kind] button')) x.classList.toggle('on', x === b);
+      // a dream book gets a name ready; anything typed stays
+      if (kind === 'dream' && !input.value.trim()) input.value = t('book.dream');
+      if (kind === 'diary' && input.value === t('book.dream')) input.value = '';
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) result = { name, kind };
+      s.close();
+    });
+    form.querySelector('[data-a=no]').addEventListener('click', () => s.close());
+  });
 }
 
 // the phone's back button closes the cover instead of leaving the screen

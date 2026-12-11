@@ -4,6 +4,7 @@ import { t, locale } from '../i18n.js';
 import { MOODS, moodOf, scoreLabel } from '../moods.js';
 import { entriesOfBook, allEntries, getBook } from '../store.js';
 import { icon, monthPicker, avatar } from '../ui.js';
+import { recapRowHtml } from './recap.js';
 
 const SCORE_EMOJI = ['', '😭', '😔', '😐', '😄', '🤩'];
 
@@ -33,6 +34,7 @@ export function renderStats(root, app) {
 
     view.innerHTML = `
       <h1 class="page-title">${esc(t('tab.mood'))}</h1>
+      ${recapRowHtml(today)}
       <div class="filter-row">
         <button class="icon-btn" data-act="prev" aria-label="${esc(t('home.prevMonth'))}">${icon('left')}</button>
         <button class="fr-label" data-act="pick" aria-label="${esc(t('pick.open'))}: ${esc(monthName(m0))} ${y}">${monthName(m0)} ${y}${icon('down', 'fr-caret')}</button>
@@ -221,6 +223,8 @@ export function renderStats(root, app) {
   window.addEventListener('scroll', hideTip, { passive: true });
 
   view.addEventListener('click', (e) => {
+    const rc = e.target.closest('[data-recap]');
+    if (rc) return app.go(`#/rekap/${rc.dataset.recap}`);
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     hideTip();
