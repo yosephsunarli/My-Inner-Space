@@ -86,13 +86,14 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   sampul buku di rak ketutup dulu. Riwayat browser dijaga pendek: layar pertama → tab lain → halaman
 - Tutorial singkat sekali per halaman (Kalender, Rak, Cari, Mood, Atur, halaman nulis) pas pertama dibuka:
   sorotan ke tombol utama, 1–4 langkah, bisa dilewati. Atur → "Lihat tutorial lagi" buat munculin ulang
-- **Buku mimpi**: pas bikin buku baru pilih Diari atau Mimpi. Buku mimpi langsung bersampul malam (biru tua,
+- **Buku mimpi**: "Buku baru" itu satu lembar: jenis (Diari/Mimpi), nama, dan semua pilihan sampul + latar kertas,
+  tombol Bikin nempel di bawah; bukunya baru dibuat pas Bikin ditekan. Buku mimpi langsung bersampul malam (biru tua,
   bintang, 🌙, kertas langit), pertanyaannya soal mimpi, tag siap pakai (mimpi-buruk, lucid, berulang, terbang,
   jatuh, dikejar, aneh), mood-nya "Pas bangun", tombol suara & audio di depan toolbar, tombolnya "Catat mimpi".
   Tahan ikon app (setelah di-install) → shortcut **Catat mimpi** (buka halaman hari ini di buku mimpi, dibikin
   kalau belum ada) dan **Tulis hari ini**
 - **Bab hidup** (di Rak, di bawah lemari): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
-  warna/stiker/foto sampul. Semua halaman di rentang itu (dari buku mana pun) otomatis masuk: jumlah halaman &
+  sampul dengan pilihan yang sama persis kayak sampul buku (warna + warna lain, motif atau foto, stiker). Semua halaman di rentang itu (dari buku mana pun) otomatis masuk: jumlah halaman &
   kata, mood paling sering, foto-fotonya, daftar halamannya. Plus cerita bab dan momen penting (garis waktu).
   Bab boleh tumpang tindih
 - **Surat ke masa depan** (kotak surat di Rak): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /

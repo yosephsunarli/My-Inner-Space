@@ -2,13 +2,14 @@
 // cover, and "Buka buku" swings the cover open into that book's calendar.
 import { h, esc, debounce, formatShort } from '../util.js';
 import { t } from '../i18n.js';
-import { liveBooks, getBook, createBook, updateBook, deleteBook, entriesOfBook, onStoreChange } from '../store.js';
-import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, COVER_PATTERNS, STICKERS } from '../cover.js';
-import { PRESETS, BOOK_COLORS, applyBg } from '../backgrounds.js';
+import { liveBooks, getBook, getBook as getStoredBook, createBook, updateBook, deleteBook, entriesOfBook, onStoreChange, newBookLook } from '../store.js';
+import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, coverChoicesHtml, paintCoverChoices } from '../cover.js';
+import { PRESETS, applyBg } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast } from '../ui.js';
 import { chaptersBlockHtml, paintChapterCovers, chapterSheet } from './chapter.js';
 import { letterboxHtml } from './letters.js';
+
 
 const W = 220; // 3D book size in px
 const H = 300;
@@ -247,13 +248,11 @@ export function renderShelf(root, app) {
       return app.go(`#/bab/${c.id}`);
     }
     if (e.target.closest('[data-act=new]')) {
-      const res = await newBookSheet();
-      if (!res) return;
-      const b = res.kind === 'dream' ? await createBook({ name: res.name, kind: 'dream' }) : await createBook({ name: res.name, bg: getBook(app.bookId)?.bg });
-      app.sync.soon();
+      const b = await newBookEditor(app);
+      if (!b) return;
       draw();
       const spine = inner.querySelector(`[data-book="${b.id}"]`);
-      if (spine) openStage(b.id, spine, { thenEdit: true });
+      if (spine) openStage(b.id, spine);
     }
   });
   const onStage = (e) => {
@@ -290,44 +289,6 @@ export function renderShelf(root, app) {
   };
 }
 
-// name + kind (diary or dreams) of a new book; resolves { name, kind } or null
-function newBookSheet() {
-  return new Promise((resolve) => {
-    let result = null;
-    let kind = 'diary';
-    const s = openSheet({
-      title: t('book.new'),
-      body: `<form class="stack">
-        <div class="field"><span>${esc(t('book.kind'))}</span><div class="seg" data-kind>
-          <button type="button" class="on" data-v="diary">${esc(t('book.kindDiary'))}</button><button type="button" data-v="dream">🌙 ${esc(t('book.kindDream'))}</button></div></div>
-        <label class="field"><span>${esc(t('ce.name'))}</span>
-        <input name="v" placeholder="${esc(t('shelf.namePh'))}" maxlength="40" autocomplete="off" required></label>
-        <div class="sheet-actions"><button type="button" class="btn ghost" data-a="no">${esc(t('common.cancel'))}</button>
-        <button class="btn primary">${esc(t('shelf.create'))}</button></div></form>`,
-      onClose: () => resolve(result),
-    });
-    const form = s.body.querySelector('form');
-    const input = form.querySelector('input');
-    setTimeout(() => input.focus(), 50);
-    form.querySelector('[data-kind]').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-v]');
-      if (!b) return;
-      kind = b.dataset.v;
-      for (const x of form.querySelectorAll('[data-kind] button')) x.classList.toggle('on', x === b);
-      // a dream book gets a name ready; anything typed stays
-      if (kind === 'dream' && !input.value.trim()) input.value = t('book.dream');
-      if (kind === 'diary' && input.value === t('book.dream')) input.value = '';
-    });
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const name = input.value.trim();
-      if (name) result = { name, kind };
-      s.close();
-    });
-    form.querySelector('[data-a=no]').addEventListener('click', () => s.close());
-  });
-}
-
 // the phone's back button closes the cover instead of leaving the screen
 function closeWatcher(onClose) {
   if (!('CloseWatcher' in window)) return null;
@@ -341,11 +302,32 @@ function closeWatcher(onClose) {
 }
 
 // ---------------- cover + book editor (also used from Atur) ----------------
-export function openBookEditor(app, id, { showOpen = false } = {}) {
-  const s = openSheet({ title: t('ce.title'), className: 'cover-sheet', body: '<div class="ce"></div>', onClose: saveTypedName });
+// a new book: kind (diary or dreams), name and cover in one sheet; resolves the new book or null
+export function newBookEditor(app) {
+  return new Promise((resolve) => {
+    const kind = 'diary';
+    const draft = { id: 'new', kind, name: '', ...newBookLook(kind, { bg: getBook(app.bookId)?.bg }) };
+    openBookEditor(app, null, { draft, onDone: resolve });
+  });
+}
+
+export function openBookEditor(app, id, { showOpen = false, draft = null, onDone } = {}) {
+  const isNew = !!draft;
+  let created = null;
+  const s = openSheet({
+    title: t(isNew ? 'book.new' : 'ce.title'),
+    className: 'cover-sheet',
+    body: '<div class="ce"></div>',
+    onClose: () => {
+      if (!isNew) saveTypedName();
+      onDone?.(created);
+    },
+  });
   const box = s.body.querySelector('.ce');
+  const getBook = (x) => (isNew ? draft : getStoredBook(x));
 
   const save = async (patch) => {
+    if (isNew) return void Object.assign(draft, patch);
     await updateBook(id, patch);
     app.sync.soon();
   };
@@ -369,32 +351,25 @@ export function openBookEditor(app, id, { showOpen = false } = {}) {
   function paint() {
     const b = getBook(id);
     if (!b) return s.close();
-    const c = coverOf(b);
-    const custom = !BOOK_COLORS.includes(b.color);
     box.innerHTML = `
       <div class="ce-preview"><div class="ce-cover cface"></div></div>
+      ${
+        isNew
+          ? `<div class="field"><span>${esc(t('book.kind'))}</span><div class="seg" data-kind>
+        <button class="${b.kind !== 'dream' ? 'on' : ''}" data-kind-v="diary">${esc(t('book.kindDiary'))}</button><button class="${b.kind === 'dream' ? 'on' : ''}" data-kind-v="dream">🌙 ${esc(t('book.kindDream'))}</button></div></div>`
+          : ''
+      }
       ${showOpen ? `<button class="btn primary wide" data-a="open">${icon('book')} ${esc(t('ce.openThis'))}</button>` : ''}
-      <label class="field"><span>${esc(t('ce.name'))}</span><input data-f="name" maxlength="40" value="${esc(b.name)}" autocomplete="off"></label>
-      <div class="field"><span>${esc(t('ce.color'))}</span><div class="colors">
-        ${BOOK_COLORS.map((col) => `<button class="color ${b.color === col ? 'on' : ''}" style="--c:${col}" data-color="${col}" aria-label="${esc(t('ce.colorN', col))}"></button>`).join('')}
-        <label class="color custom ${custom ? 'on' : ''}" style="--c:${b.color}" title="${esc(t('ce.otherColor'))}"><input type="color" value="${b.color}" data-f="color" aria-label="${esc(t('ce.otherColor'))}"></label>
-      </div></div>
-      <div class="field"><span>${esc(t('ce.pattern'))}</span><div class="patterns">
-        ${COVER_PATTERNS.map((p) => `<button class="pat ${!c.photo && c.pattern === p.id ? 'on' : ''}" data-pattern="${p.id}"><span class="pat-sw"></span><small>${esc(p.name)}</small></button>`).join('')}
-        <button class="pat ${c.photo ? 'on' : ''}" data-a="photo"><span class="pat-sw ${c.photo ? 'has-photo' : 'sw-photo'}">${c.photo ? '' : icon('image')}</span><small>${esc(c.photo ? t('ce.changePhoto') : t('bg.photo'))}</small></button>
-      </div>
-      ${c.photo ? `<button class="btn ghost wide" data-a="nophoto">${esc(t('ce.noPhoto'))}</button>` : ''}</div>
-      <div class="field"><span>${esc(t('ce.sticker'))}</span><div class="stickers">
-        ${STICKERS.map((st) => `<button class="stk ${c.sticker === st ? 'on' : ''}" data-sticker="${st}" aria-label="${st || esc(t('ce.noSticker'))}">${st || `<small>${esc(t('ce.none'))}</small>`}</button>`).join('')}
-      </div></div>
+      <label class="field"><span>${esc(t('ce.name'))}</span><input data-f="name" maxlength="40" value="${esc(b.name)}" autocomplete="off" ${isNew ? `placeholder="${esc(t('shelf.namePh'))}" required` : ''}></label>
+      ${coverChoicesHtml(b)}
       <div class="field"><span>${esc(t('ce.pageBg'))}</span><div class="swatches small">
         ${PRESETS.map((p) => `<button class="swatch ${b.bg?.type === 'preset' && b.bg.id === p.id ? 'on' : ''}" data-bg="${p.id}"><span class="sw paper-${p.id}"></span><small>${esc(p.name)}</small></button>`).join('')}
         <button class="swatch ${b.bg?.type === 'photo' ? 'on' : ''}" data-bg="photo"><span class="sw sw-photo">${icon('image')}</span><small>${esc(t('bg.photo'))}</small></button>
       </div></div>
-      ${liveBooks().length > 1 ? `<button class="menu-item danger" data-a="delete">${icon('trash')}<span>${esc(t('ce.delete'))}</span></button>` : ''}`;
+      ${isNew ? `<div class="ce-foot"><button class="btn primary wide ce-create" data-a="create">${esc(t('shelf.create'))}</button></div>` : ''}
+      ${!isNew && liveBooks().length > 1 ? `<button class="menu-item danger" data-a="delete">${icon('trash')}<span>${esc(t('ce.delete'))}</span></button>` : ''}`;
     paintPreview();
-    for (const el of box.querySelectorAll('.pat[data-pattern]')) applyCover(el.querySelector('.pat-sw'), b, { pattern: el.dataset.pattern, photo: null });
-    if (c.photo) applyCover(box.querySelector('.pat-sw.has-photo'), b);
+    paintCoverChoices(box, b);
   }
 
   box.addEventListener('input', (e) => {
@@ -422,20 +397,39 @@ export function openBookEditor(app, id, { showOpen = false } = {}) {
     }
     const b = getBook(id);
     if (!b) return;
-    const t = (sel) => e.target.closest(sel);
-    if (t('[data-color]')) {
-      await save({ color: t('[data-color]').dataset.color });
+    const a0 = e.target.closest('[data-a]')?.dataset.a;
+    const at = (sel) => e.target.closest(sel);
+    const kv = at('[data-kind-v]')?.dataset.kindV;
+    if (isNew && kv && kv !== (draft.kind || 'diary')) {
+      // the other kind's look; a dream book gets its name ready, anything typed stays
+      const name = draft.name === t('book.dream') ? '' : draft.name;
+      Object.assign(draft, { kind: kv, ...newBookLook(kv, { bg: getStoredBook(app.bookId)?.bg }), name: kv === 'dream' && !name ? t('book.dream') : name });
       return paint();
     }
-    if (t('[data-pattern]')) {
-      await save({ cover: { ...coverOf(b), pattern: t('[data-pattern]').dataset.pattern, photo: null } });
+    if (a0 === 'create') {
+      const input = box.querySelector('[data-f=name]');
+      const name = input.value.trim();
+      if (!name) {
+        input.focus();
+        return input.reportValidity();
+      }
+      created = await createBook({ name, kind: draft.kind === 'dream' ? 'dream' : undefined, color: draft.color, cover: draft.cover, bg: draft.bg });
+      app.sync.soon();
+      return s.close();
+    }
+    if (at('[data-color]')) {
+      await save({ color: at('[data-color]').dataset.color });
       return paint();
     }
-    if (t('[data-sticker]')) {
-      await save({ cover: { ...coverOf(b), sticker: t('[data-sticker]').dataset.sticker } });
+    if (at('[data-pattern]')) {
+      await save({ cover: { ...coverOf(b), pattern: at('[data-pattern]').dataset.pattern, photo: null } });
       return paint();
     }
-    const bgEl = t('[data-bg]');
+    if (at('[data-sticker]')) {
+      await save({ cover: { ...coverOf(b), sticker: at('[data-sticker]').dataset.sticker } });
+      return paint();
+    }
+    const bgEl = at('[data-bg]');
     if (bgEl) {
       if (bgEl.dataset.bg === 'photo') {
         const f = await pickFile();
@@ -449,7 +443,7 @@ export function openBookEditor(app, id, { showOpen = false } = {}) {
       } else await save({ bg: { type: 'preset', id: bgEl.dataset.bg } });
       return paint();
     }
-    const a = t('[data-a]')?.dataset.a;
+    const a = at('[data-a]')?.dataset.a;
     if (a === 'photo') {
       const f = await pickFile();
       if (!f) return;

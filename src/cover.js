@@ -2,6 +2,8 @@
 // book.cover = { pattern: 'linen', photo: null | dataURL, sticker: '' }   (book.color stays separate)
 import { esc } from './util.js';
 import { t } from './i18n.js';
+import { BOOK_COLORS } from './backgrounds.js';
+import { icon } from './ui.js';
 
 export const COVER_PATTERNS = ['linen', 'polos', 'kulit', 'polka', 'garis', 'kotak', 'bunga', 'bintang', 'marmer'].map((id) => ({
   id,
@@ -108,4 +110,30 @@ export function spineHeight(book, min = 132, max = 172) {
   let n = 0;
   for (const ch of book.id) n = (n * 33 + ch.charCodeAt(0)) >>> 0;
   return min + (n % (max - min + 1));
+}
+
+// Colour (+ any other colour), motif or own photo, and sticker: the same choices for a book's cover
+// and a life chapter's. The sheet handles the clicks: [data-color], [data-f=color], [data-pattern],
+// [data-a=photo], [data-a=nophoto], [data-sticker].
+export function coverChoicesHtml(item) {
+  const c = coverOf(item);
+  const custom = !BOOK_COLORS.includes(item.color);
+  return `
+      <div class="field"><span>${esc(t('ce.color'))}</span><div class="colors">
+        ${BOOK_COLORS.map((col) => `<button type="button" class="color ${item.color === col ? 'on' : ''}" style="--c:${col}" data-color="${col}" aria-label="${esc(t('ce.colorN', col))}"></button>`).join('')}
+        <label class="color custom ${custom ? 'on' : ''}" style="--c:${item.color}" title="${esc(t('ce.otherColor'))}"><input type="color" value="${item.color}" data-f="color" aria-label="${esc(t('ce.otherColor'))}"></label>
+      </div></div>
+      <div class="field"><span>${esc(t('ce.pattern'))}</span><div class="patterns">
+        ${COVER_PATTERNS.map((p) => `<button type="button" class="pat ${!c.photo && c.pattern === p.id ? 'on' : ''}" data-pattern="${p.id}"><span class="pat-sw"></span><small>${esc(p.name)}</small></button>`).join('')}
+        <button type="button" class="pat ${c.photo ? 'on' : ''}" data-a="photo"><span class="pat-sw ${c.photo ? 'has-photo' : 'sw-photo'}">${c.photo ? '' : icon('image')}</span><small>${esc(c.photo ? t('ce.changePhoto') : t('bg.photo'))}</small></button>
+      </div>
+      ${c.photo ? `<button type="button" class="btn ghost wide" data-a="nophoto">${esc(t('ce.noPhoto'))}</button>` : ''}</div>
+      <div class="field"><span>${esc(t('ce.sticker'))}</span><div class="stickers">
+        ${STICKERS.map((st) => `<button type="button" class="stk ${c.sticker === st ? 'on' : ''}" data-sticker="${st}" aria-label="${st || esc(t('ce.noSticker'))}">${st || `<small>${esc(t('ce.none'))}</small>`}</button>`).join('')}
+      </div></div>`;
+}
+// paints the motif tiles in the item's colour (and its photo tile)
+export function paintCoverChoices(box, item) {
+  for (const el of box.querySelectorAll('.pat[data-pattern]')) applyCover(el.querySelector('.pat-sw'), item, { pattern: el.dataset.pattern, photo: null });
+  if (coverOf(item).photo) applyCover(box.querySelector('.pat-sw.has-photo'), item);
 }

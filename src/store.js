@@ -70,26 +70,28 @@ export function getBook(id) {
   const b = books.get(id);
   return b && !b.deleted ? b : null;
 }
+// the look a new book starts with: a dream book is night blue with stars, a diary takes a colour no
+// other book has yet
+export function newBookLook(kind, { bg } = {}) {
+  if (kind === 'dream') return { color: '#2f3b55', cover: { pattern: 'bintang', photo: null, sticker: '🌙' }, bg: { type: 'preset', id: 'langit' } };
+  const used = new Set(liveBooks().map((b) => b.color));
+  return { color: BOOK_COLORS.find((c) => !used.has(c)) || BOOK_COLORS[0], cover: { ...DEFAULT_COVER }, bg: bg || DEFAULT_BG };
+}
 export async function createBook({ name, color, bg, cover, auto = false, kind }) {
   const now = Date.now();
-  const used = new Set(liveBooks().map((b) => b.color));
+  const look = newBookLook(kind);
   const b = {
     id: uid(),
     name: (name || t('book.new')).trim().slice(0, 40),
-    color: color || BOOK_COLORS.find((c) => !used.has(c)) || BOOK_COLORS[0],
-    bg: bg || DEFAULT_BG,
-    cover: cover || { ...DEFAULT_COVER },
+    color: color || look.color,
+    bg: bg || look.bg,
+    cover: cover || look.cover,
     auto,
     createdAt: now,
     updatedAt: now,
     deleted: false,
   };
-  if (kind === 'dream') {
-    b.kind = 'dream';
-    if (!color) b.color = '#2f3b55';
-    if (!cover) b.cover = { pattern: 'bintang', photo: null, sticker: '🌙' };
-    if (!bg) b.bg = { type: 'preset', id: 'langit' };
-  }
+  if (kind === 'dream') b.kind = 'dream';
   await db.put('books', b);
   books.set(b.id, b);
   emit({ books: true });

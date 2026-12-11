@@ -4,7 +4,7 @@
 import { h, esc, uid, todayStr, monthShort, formatShort, snippet, debounce } from '../util.js';
 import { t, locale } from '../i18n.js';
 import { listItems, getItem, saveItem, deleteItem, allEntries, getBody, getBook, onStoreChange } from '../store.js';
-import { applyCover, coverFaceHtml, inkFor, STICKERS } from '../cover.js';
+import { applyCover, coverFaceHtml, inkFor, coverChoicesHtml, paintCoverChoices } from '../cover.js';
 import { BOOK_COLORS } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
 import { moodOf } from '../moods.js';
@@ -118,19 +118,11 @@ export function chapterSheet(id = null) {
           <label class="field"><span>${esc(t('ch.to'))}</span><input type="month" name="end" value="${d.end || ''}" max="${now}" ${d.end ? '' : 'disabled'}></label>
         </div>
         <label class="check"><input type="checkbox" name="ongoing" ${d.end ? '' : 'checked'}><span>${esc(t('ch.ongoing'))}</span></label>
-        <div class="field"><span>${esc(t('ce.color'))}</span><div class="colors">
-          ${BOOK_COLORS.map((c) => `<button type="button" class="color ${d.color === c ? 'on' : ''}" style="--c:${c}" data-color="${c}" aria-label="${esc(t('ce.colorN', c))}"></button>`).join('')}
-        </div></div>
-        <div class="field"><span>${esc(t('ce.sticker'))}</span><div class="stickers">
-          ${STICKERS.map((st) => `<button type="button" class="stk ${d.cover.sticker === st ? 'on' : ''}" data-sticker="${st}" aria-label="${st || esc(t('ce.noSticker'))}">${st || `<small>${esc(t('ce.none'))}</small>`}</button>`).join('')}
-        </div></div>
-        <div class="ch-photo-btns">
-          <button type="button" class="btn ghost" data-a="photo">${icon('image')} ${esc(t(d.cover.photo ? 'ce.changePhoto' : 'ch.photo'))}</button>
-          ${d.cover.photo ? `<button type="button" class="btn ghost" data-a="nophoto">${esc(t('ce.noPhoto'))}</button>` : ''}
-        </div>
-        <button class="btn primary wide">${esc(t(cur ? 'common.save' : 'ch.create'))}</button>
-        ${cur ? `<button type="button" class="menu-item danger" data-a="delete">${icon('trash')}<span>${esc(t('ch.delete'))}</span></button>` : ''}`;
+        ${coverChoicesHtml(asBook(d))}
+        ${cur ? `<button type="button" class="menu-item danger" data-a="delete">${icon('trash')}<span>${esc(t('ch.delete'))}</span></button>` : ''}
+        <div class="ce-foot"><button class="btn primary wide">${esc(t(cur ? 'common.save' : 'ch.create'))}</button></div>`;
       paintPreview();
+      paintCoverChoices(form, asBook(d));
     }
     const keepTyped = () => {
       const f = new FormData(form);
@@ -141,8 +133,19 @@ export function chapterSheet(id = null) {
 
     form.addEventListener('input', (e) => {
       if (e.target.name === 'title') paintPreview();
+      // any other colour: follow the picker live, redraw the choices when it closes
+      if (e.target.dataset.f === 'color') {
+        d.color = e.target.value;
+        e.target.closest('.color').style.setProperty('--c', d.color);
+        paintPreview();
+      }
     });
     form.addEventListener('change', (e) => {
+      if (e.target.dataset.f === 'color') {
+        keepTyped();
+        d.color = e.target.value;
+        return paint();
+      }
       if (e.target.name !== 'ongoing') return;
       const end = form.querySelector('[name=end]');
       end.disabled = e.target.checked;
@@ -156,6 +159,7 @@ export function chapterSheet(id = null) {
       if (!b) return;
       keepTyped();
       if (b.dataset.color) d.color = b.dataset.color;
+      if (b.dataset.pattern) d.cover = { ...d.cover, pattern: b.dataset.pattern, photo: null };
       if (b.dataset.sticker !== undefined) d.cover = { ...d.cover, sticker: b.dataset.sticker };
       const a = b.dataset.a;
       if (a === 'photo') {
@@ -171,7 +175,7 @@ export function chapterSheet(id = null) {
       }
       if (a === 'nophoto') d.cover = { ...d.cover, photo: null };
       if (a === 'delete') {
-        const ok = await confirmSheet({ title: t('ch.deleteQ', cur.title), message: t('ch.deleteMsg'), ok: t('ce.deleteOk'), danger: true });
+        const ok = await confirmSheet({ title: t('ch.deleteQ', cur.title), message: t('ch.deleteMsg'), ok: t('ch.deleteOk'), danger: true });
         if (!ok) return;
         await deleteItem(K, cur.id);
         result = { deleted: true };
