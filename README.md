@@ -106,7 +106,9 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
    - `http://localhost:5180`
    - `https://myinnerspace.netlify.app`
 
-   *Redirect URI* tidak perlu.
+   Di *Authorized redirect URIs* isi (persis, termasuk `/auth.html`):
+   - `https://myinnerspace.netlify.app/auth.html`
+   - `http://localhost:5180/auth.html` (cuma kalau mau nyoba helper dari laptop)
 7. Salin **Client ID** (yang berakhiran `.apps.googleusercontent.com`). Client ID boleh publik.
    Bikin file `.env.local` di folder ini:
 
@@ -128,7 +130,10 @@ Tanpa ini aplikasinya tetap jalan, tapi catatan cuma ada di HP itu.
 - Semua tulisan disimpan dulu di HP (IndexedDB), jadi tetap jalan tanpa internet.
 - Selama login Google masih aktif, perubahan dikirim otomatis beberapa detik setelah berhenti mengetik.
 - Login lewat **helper** `/api/google-token` (Netlify Function, `netlify/functions/google-token.mjs`):
-  app minta *kode* ke Google, helper menukarnya pakai client secret jadi token akses (1 jam) + refresh token.
+  tombol "Masuk dengan Google" langsung membuka **halaman login Google sendiri** di jendela baru (tanpa memuat
+  script Google ~110 KB, jadi tetap bisa di koneksi 10 KB/s; kalau jendela baru diblokir, pakai jendela yang
+  sama). Google mengirim *kode* ke `/auth.html` (halaman kecil di `public/`), yang menyerahkannya ke app
+  (BroadcastChannel + localStorage, dicek `state`-nya) lalu menutup diri. Helper menukar kode itu pakai client secret jadi token akses (1 jam) + refresh token.
   Refresh token **tidak disimpan di server**: dikunci (AES-256-GCM, kuncinya diturunkan dari client secret)
   lalu disimpan di HP. Kalau token akses habis, HP kirim balik gembok itu dan dapat token baru, jadi sinkron
   jalan terus tanpa ketuk. Logout mencabut refresh token di Google. Tanpa database.

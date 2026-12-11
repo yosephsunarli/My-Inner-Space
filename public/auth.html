@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My Inner Space</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: #f6efe3; }
+  i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #b05632; border-right-color: transparent; animation: s 0.8s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  @media (prefers-color-scheme: dark) { body { background: #1d1712; } i { border-color: #e3906a; border-right-color: transparent; } }
+</style>
+</head>
+<body>
+<i></i>
+<script>
+  // Google's sign-in page sends its answer here (?code=…&state=…, or ?error=…). Hand it to the app's
+  // window, then close. The app checks the state and trades the code with the helper.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var r = { code: q.get('code') || '', state: q.get('state') || '', error: q.get('error') || '', at: Date.now() };
+    history.replaceState(null, '', '/auth.html'); // the code leaves the address bar and history
+    try { localStorage.setItem('lembar.oauthResult', JSON.stringify(r)); } catch (e) {}
+    try { new BroadcastChannel('lembar-auth').postMessage(r); } catch (e) {}
+    // opened as a new window: close it. Opened in the app's own window (windows blocked): go back to the app
+    setTimeout(function () {
+      window.close();
+      setTimeout(function () { location.replace('/'); }, 500);
+    }, 200);
+  })();
+</script>
+</body>
+</html>

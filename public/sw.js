@@ -16,6 +16,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
+    // only the app's page; /auth.html (the sign-in return page) must never be stored as it
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return;
     // network first so new versions arrive; cached page when offline
     e.respondWith(
       fetch(req)

@@ -333,9 +333,17 @@ document.addEventListener('visibilitychange', () => {
 // The name and tagline are the brand: they stay in English in both languages.
 const APP_NAME = 'My Inner Space';
 const APP_TAGLINE = 'Every thought has a space.';
+let closeWelcome = null; // set while the welcome screen is up
 function welcome() {
   return new Promise((resolve) => {
     const el = h('<div class="welcome paper paper-garis"><div class="welcome-inner"></div></div>');
+    closeWelcome = () => {
+      closeWelcome = null;
+      localStorage.setItem('lembar.welcomed', '1');
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 250);
+      resolve();
+    };
     const inner = el.querySelector('.welcome-inner');
     const can = google.isConfigured();
     const paint = () => {
@@ -366,10 +374,7 @@ function welcome() {
           return;
         }
       }
-      localStorage.setItem('lembar.welcomed', '1');
-      el.classList.add('out');
-      setTimeout(() => el.remove(), 250);
-      resolve();
+      closeWelcome?.();
     });
   });
 }
@@ -397,6 +402,18 @@ async function start() {
   if (!location.hash && localStorage.getItem('lembar.start') === 'rak') history.replaceState(null, '', '#/rak');
   route();
   if (hasPin()) lock();
+  // a Google sign-in that finished outside a tap's wait (this window went to Google's page, or the answer came late)
+  google.onPageSignIn(async (acc, err, hash) => {
+    if (err) return toast(err.message || t('g.failed'), 4000);
+    localStorage.setItem('lembar.welcomed', '1');
+    closeWelcome?.();
+    if (hash && hash !== location.hash) location.hash = hash;
+    renderHeader();
+    await app.sync.run({ interactive: false });
+    const s = app.sync.state();
+    if (s.status === 'ok') toast(s.lastStats?.down ? t('toast.connectedDown', s.lastStats.down) : t('toast.connected'), 3500);
+  });
+  if (google.pickUpPageSignIn()) localStorage.setItem('lembar.welcomed', '1');
   if (!localStorage.getItem('lembar.welcomed')) await welcome();
 
   if (google.isConnected()) {

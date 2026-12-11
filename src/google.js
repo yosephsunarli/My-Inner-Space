@@ -2,8 +2,11 @@ import { t } from './i18n.js';
 // Google sign-in with Google Identity Services.
 // Two ways, picked when signing in:
 //   - with the sign-in helper (Netlify Function /api/google-token, which knows the client secret):
-//     Google's "code" flow. The helper returns a sealed refresh token that stays on this phone, and
+//     Google's "code" flow on Google's own sign-in page. The tap opens that page in a new window
+//     (or this one, when windows are blocked); it sends the code back to /auth.html, which hands it
+//     to this page; the helper trades it for a sealed refresh token that stays on this phone, and
 //     new access tokens are fetched with it whenever needed, so syncing never needs a tap.
+//     No Google script is loaded for this (it is ~110 KB: too much for a 10 KB/s line).
 //   - without it (helper not set up, e.g. local development): the token flow. Access tokens last
 //     1 hour; after that one tap (the sync chip, or saving) asks Google again.
 const CLIENT_ID = (import.meta.env?.VITE_GOOGLE_CLIENT_ID || '').trim();
@@ -17,7 +20,7 @@ const SEAL_KEY = 'lembar.gseal';
 let gisPromise = null;
 let token = readToken();
 let helperReady = null; // Promise<boolean>
-let helperKnown = false; // the answer above has arrived
+let helperValue = null; // what the helper said about itself (null: no answer yet)
 let refreshing = null;
 const GIS_URL = 'https://accounts.google.com/gsi/client';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,8 +61,8 @@ function useHelper() {
   helperReady ||= fetch(AUTH_URL, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : { ready: false }))
     .then((d) => {
-      helperKnown = true;
-      return !!d.ready;
+      helperValue = !!d.ready;
+      return helperValue;
     })
     .catch(() => {
       helperReady = null; // offline: ask again next time
@@ -82,11 +85,14 @@ export function forgetToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-// warm up before a sign-in button can be tapped, so Google's popup opens right inside the tap
+// sign in on Google's own page (needs the helper; assumed there until it says otherwise)
+const pageFlow = () => !!AUTH_URL && helperValue !== false;
+
+// warm up before a sign-in button can be tapped, so Google's window opens right inside the tap
 export function prepare() {
   if (!CLIENT_ID) return;
   useHelper();
-  loadGis().catch(() => {});
+  if (!pageFlow()) loadGis().catch(() => {});
 }
 
 export const gisReady = () => !!window.google?.accounts?.oauth2;
@@ -141,42 +147,143 @@ export function loadGis() {
 export function armSignIn(root) {
   if (!CLIENT_ID || !root) return;
   prepare();
-  if (gisReady()) return;
+  if (pageFlow() || gisReady()) return;
   const btns = [...root.querySelectorAll('.btn.google')];
   btns.forEach((b) => b.classList.add('warming'));
   const done = () => btns.forEach((b) => b.classList.remove('warming'));
   loadGis().then(done, done);
 }
 
-// Google's popup for the code flow; resolves with a one-time code for the helper
-function requestCode({ hint }) {
+// ---------- sign-in on Google's own page ----------
+const PENDING_KEY = 'lembar.oauth'; // { state, at, hash } of the sign-in this browser started
+const RESULT_KEY = 'lembar.oauthResult'; // { code, state, error } left by /auth.html
+const AUTH_PAGE = '/auth.html';
+let waiter = null; // the connect() waiting in this window
+let startedHere = null; // state of the sign-in this window opened (other open tabs leave its answer alone)
+let gotResult = false;
+let completing = null;
+let onSignedIn = null; // (account, error, hash) for a sign-in that finished outside connect()
+
+export const onPageSignIn = (fn) => {
+  onSignedIn = fn;
+};
+function readJSON(k) {
+  try {
+    return JSON.parse(localStorage.getItem(k) || 'null');
+  } catch {
+    return null;
+  }
+}
+const randomState = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]);
+
+// Opens Google's sign-in page. Must run inside the tap, before anything is awaited, or the window is blocked.
+function startPageSignIn({ hint, sameWindowOk }) {
+  const state = randomState();
+  startedHere = state;
+  localStorage.setItem(PENDING_KEY, JSON.stringify({ state, at: Date.now(), hash: location.hash || '#/' }));
+  localStorage.removeItem(RESULT_KEY);
+  const params = { client_id: CLIENT_ID, redirect_uri: location.origin + AUTH_PAGE, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state };
+  if (hint) params.login_hint = hint;
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(params);
+  // an iPhone home-screen app opens new windows in Safari, which can't hand the code back: use this window
+  const win = navigator.standalone === true ? null : window.open(url, 'lembar-google');
+  if (!win) {
+    if (!sameWindowOk) {
+      localStorage.removeItem(PENDING_KEY);
+      return Promise.reject(new Error(t('g.tapAgain')));
+    }
+    location.assign(url); // comes back through /auth.html; this page finishes the sign-in when it opens again
+    return new Promise(() => {});
+  }
+  gotResult = false;
   return new Promise((resolve, reject) => {
-    const client = google.accounts.oauth2.initCodeClient({
-      client_id: CLIENT_ID,
-      scope: SCOPE,
-      ux_mode: 'popup',
-      login_hint: hint || undefined,
-      callback: (r) => (r.error ? reject(new Error(r.error_description || r.error)) : resolve(r.code)),
-      error_callback: (e) => {
-        const map = { popup_closed: t('g.popupClosed'), popup_failed_to_open: t('g.popupBlocked') };
-        reject(new Error(map[e?.type] || t('g.failed')));
-      },
-    });
-    client.requestCode();
+    waiter?.reject(new Error(t('g.popupClosed')));
+    const me = {};
+    // back here with no answer from Google's window: take it as closed (a late answer still signs in)
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      setTimeout(() => {
+        if (!gotResult && waiter === me) {
+          waiter = null;
+          me.reject(new Error(t('g.popupClosed')));
+        }
+      }, 4000);
+    };
+    const done = () => {
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+    me.resolve = (v) => (done(), resolve(v));
+    me.reject = (e) => (done(), reject(e));
+    waiter = me;
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
   });
 }
-async function signInWithHelper(hint) {
-  const code = await requestCode({ hint });
-  let r;
-  try {
-    r = await helper({ action: 'exchange', code });
-  } catch (e) {
-    throw new Error(e.code === 'scope' ? t('g.scope') : t('g.failed'));
+
+// /auth.html left Google's answer: trade the code once. Live messages are for the window that opened
+// Google's page; a window that is just opening (it went to Google itself, or was reloaded) takes it from storage.
+function takeResult(r, { live = false } = {}) {
+  const pending = readJSON(PENDING_KEY);
+  if (!pending || !r || r.state !== pending.state || completing) return false;
+  if (live && r.state !== startedHere) return false;
+  startedHere = null;
+  localStorage.removeItem(RESULT_KEY);
+  localStorage.removeItem(PENDING_KEY);
+  if (Date.now() - pending.at > 30 * 60_000) return false;
+  gotResult = true;
+  const settle = (acc, err) => {
+    const w = waiter;
+    waiter = null;
+    if (w) return err ? w.reject(err) : w.resolve(acc);
+    onSignedIn?.(acc, err, pending.hash);
+  };
+  completing = finishPageSignIn(r)
+    .then(
+      (acc) => settle(acc, null),
+      (err) => settle(null, err),
+    )
+    .finally(() => {
+      completing = null;
+    });
+  return true;
+}
+async function finishPageSignIn(r) {
+  if (r.error || !r.code) throw new Error(r.error === 'access_denied' ? t('g.cancelled') : t('g.failed'));
+  let data = null;
+  for (let i = 0; !data; i++) {
+    try {
+      data = await helper({ action: 'exchange', code: r.code, via: 'page' });
+    } catch (e) {
+      if (e.status) throw new Error(e.code === 'scope' ? t('g.scope') : t('g.failed'));
+      if (i >= 3) throw netError(t('g.slowSignIn')); // a bad line: four tries over ~12 s
+      await sleep(2000 * (i + 1));
+    }
   }
-  if (r.seal) localStorage.setItem(SEAL_KEY, r.seal);
+  if (data.seal) localStorage.setItem(SEAL_KEY, data.seal);
   else localStorage.removeItem(SEAL_KEY);
-  keepToken(r.access_token, r.expires_in);
-  return r.account;
+  keepToken(data.access_token, data.expires_in);
+  let acc = data.account;
+  if (!acc?.email) {
+    const info = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token.t}` } }).then((x) => x.json());
+    acc = { email: info.email, name: info.name || info.given_name || info.email, picture: info.picture || '' };
+  }
+  localStorage.setItem(ACCOUNT_KEY, JSON.stringify(acc));
+  return acc;
+}
+// a sign-in that came back to this page (after Google's page used this window, or this tab was reloaded)
+export function pickUpPageSignIn() {
+  return takeResult(readJSON(RESULT_KEY));
+}
+if (typeof window !== 'undefined') {
+  try {
+    new BroadcastChannel('lembar-auth').onmessage = (e) => takeResult(e.data, { live: true });
+  } catch {
+    /* old browser: the storage event below still works */
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key === RESULT_KEY && e.newValue) takeResult(readJSON(RESULT_KEY), { live: true });
+  });
 }
 
 function requestToken({ prompt, hint }) {
@@ -209,14 +316,16 @@ function requestToken({ prompt, hint }) {
 // Must be called from a click/tap handler (browsers block popups otherwise).
 export async function connect() {
   if (!CLIENT_ID) throw new Error(t('g.noClient'));
-  // a browser lets a tap open a window only for a moment (about 1 s on iPhone, 5 s elsewhere): when
+  if (pageFlow()) return startPageSignIn({ sameWindowOk: true }); // nothing awaited before: the window opens inside the tap
+  // no helper (local development): the 1-hour token flow in Google's script popup.
+  // A browser lets a tap open a window only for a moment (about 1 s on iPhone, 5 s elsewhere): when
   // Google had to be fetched first and that took long, ask for one more tap instead of a blocked window
-  const warm = gisReady() && (helperKnown || !AUTH_URL);
+  const warm = gisReady();
   const started = Date.now();
-  const [, viaHelper] = await Promise.all([loadGis(), useHelper()]);
+  await loadGis();
   if (!warm && Date.now() - started > 1200) throw new Error(t('g.tapAgain'));
-  let acc = viaHelper ? await signInWithHelper() : null;
-  const tok = viaHelper ? token.t : await requestToken({ prompt: 'consent' });
+  let acc = null;
+  const tok = await requestToken({ prompt: 'consent' });
   if (!acc?.email) {
     const info = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json());
     acc = { email: info.email, name: info.name || info.given_name || info.email, picture: info.picture || '' };
@@ -243,12 +352,12 @@ export async function getToken({ interactive = false } = {}) {
     if (fresh) return fresh;
   }
   if (!interactive) return null;
-  await loadGis();
-  // signed in before the helper existed (or its token was revoked): move to the helper on this tap
-  if (await useHelper()) {
-    await signInWithHelper(account()?.email);
+  // signed in before the helper existed (or its access was removed): sign in again on Google's page
+  if (pageFlow()) {
+    await startPageSignIn({ hint: account()?.email, sameWindowOk: false });
     return token.t;
   }
+  await loadGis();
   return requestToken({ prompt: '', hint: account()?.email });
 }
 

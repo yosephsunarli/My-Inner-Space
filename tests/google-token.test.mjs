@@ -21,7 +21,7 @@ function fakeGoogle() {
     assert.equal(p.client_secret, 'test-secret');
     if (p.grant_type === 'authorization_code') {
       if (p.code !== 'good-code') return res(400, { error: 'invalid_grant' });
-      assert.equal(p.redirect_uri, 'postmessage');
+      assert.ok(p.redirect_uri === 'postmessage' || p.redirect_uri === `${SITE}/auth.html`, p.redirect_uri);
       return res(200, {
         access_token: 'at-1', expires_in: 3599, refresh_token: 'rt-secret',
         scope: 'openid https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email',
@@ -68,6 +68,16 @@ test('sign in, renew without a tap, then sign out', async () => {
   const r3 = await post(h, { action: 'refresh', seal: d1.seal });
   assert.equal(r3.status, 401);
   assert.equal((await r3.json()).error, 'expired');
+});
+
+test('a code from Google\'s own sign-in page is traded with this site\'s /auth.html', async () => {
+  const g = fakeGoogle();
+  const h = createHandler({ env, fetchImpl: g.fetchImpl });
+  const d = await (await post(h, { action: 'exchange', code: 'good-code', via: 'page' })).json();
+  assert.equal(d.access_token, 'at-1');
+  assert.equal(g.calls.at(-1).p.redirect_uri, `${SITE}/auth.html`);
+  await post(h, { action: 'exchange', code: 'good-code' });
+  assert.equal(g.calls.at(-1).p.redirect_uri, 'postmessage');
 });
 
 test('refuses other sites, bad codes, forged seals, and works only when configured', async () => {

@@ -460,6 +460,8 @@ export const S = {
   'g.loadFail': ['Google belum kebuka, koneksinya lagi lambat. Coba lagi sebentar.', 'Google didn’t load; the connection is slow. Try again in a moment.'],
   'g.loadOffline': ['Lagi offline. Sambungkan internet dulu, lalu coba lagi.', 'You’re offline. Connect to the internet, then try again.'],
   'g.loadBlocked': ['Login Google diblokir browser ini (pemblokir iklan, Brave Shields, atau DNS penyaring). Izinkan accounts.google.com di situs ini.', 'This browser blocks Google sign-in (an ad blocker, Brave Shields or a filtering DNS). Allow accounts.google.com on this site.'],
+  'g.cancelled': ['Login Google dibatalkan.', 'Google sign-in was cancelled.'],
+  'g.slowSignIn': ['Koneksi lagi lambat, login belum selesai. Coba masuk lagi.', 'The connection is slow, so sign-in didn’t finish. Try again.'],
   'g.tapAgain': ['Google udah siap. Ketuk sekali lagi.', 'Google is ready now. Tap once more.'],
   'g.slowSync': ['Koneksi lagi lambat, sinkron belum jalan. Coba lagi sebentar.', 'The connection is slow, so nothing synced yet. Try again in a moment.'],
   'g.scope': ['Izin menyimpan ke Google Drive belum dicentang. Coba lagi dan centang izinnya ya.', 'Permission to save to Google Drive was not ticked. Try again and tick it.'],

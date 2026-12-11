@@ -12,7 +12,9 @@
 //   VITE_GOOGLE_CLIENT_ID  (or GOOGLE_CLIENT_ID) the same client ID the app uses
 //   TOKEN_KEY              (optional) own sealing key; changing it signs every phone out of the helper
 //
-// POST JSON { action: 'exchange', code } -> { access_token, expires_in, seal, account }
+// POST JSON { action: 'exchange', code, via } -> { access_token, expires_in, seal, account }
+//           (via 'page': Google's sign-in page sent the code back to <this site>/auth.html; otherwise
+//            the code came from the older GIS popup, redirect_uri 'postmessage')
 //           { action: 'refresh', seal }  -> { access_token, expires_in }
 //           { action: 'revoke', seal }   -> { ok: true }
 // GET -> { ready } (whether the secret is set, so the app knows which sign-in to use)
@@ -105,7 +107,8 @@ export function createHandler({ env = process.env, fetchImpl = (...a) => fetch(.
         code: input.code,
         client_id: clientId,
         client_secret: secret,
-        redirect_uri: 'postmessage', // the code came from Google's popup (GIS code client)
+        // must match the address Google sent the code to: this site's /auth.html (the Origin was checked above)
+        redirect_uri: input.via === 'page' ? `${origin}/auth.html` : 'postmessage',
         grant_type: 'authorization_code',
       });
       if (!r.ok) return json(400, { error: r.body.error || 'exchange-failed' });
