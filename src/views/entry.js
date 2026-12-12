@@ -11,7 +11,7 @@ import { getBook, getBody, getEntry, entryId, saveEntry, deleteEntry, updateBook
 import { createEditor, insertSpoken, TOOLS, currentFont, currentSize, setFont, setSize } from '../editor.js';
 import { compressImage, pickFile } from '../image.js';
 import { createVoice, voiceSupported } from '../voice.js';
-import { icon, openSheet, confirmSheet, toast, langToggle, scrollHints, personChip } from '../ui.js';
+import { icon, openSheet, confirmSheet, toast, langToggle, scrollHints, personChip, calm } from '../ui.js';
 import { createStickerLayer, stickerSheet } from '../stickers.js';
 import { WEATHER, weatherEmoji, weatherLabel, cleanPlace, cleanWeather, lookUpHere, autoWeatherOn } from '../weather.js';
 import { audioSheet } from '../audio.js';
@@ -134,7 +134,7 @@ export function renderEntry(root, app, date) {
   const tpHints = scrollHints(panel, tpRow);
   // the first few times, slide the row a little so people see that it moves
   const nudges = Number(localStorage.getItem('lembar.tbNudge') || 0);
-  if (nudges < 3 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (nudges < 3 && !calm()) {
     setTimeout(() => {
       if (!alive || tbScroll.scrollWidth <= tbScroll.clientWidth + 4 || tbScroll.scrollLeft > 0) return;
       localStorage.setItem('lembar.tbNudge', String(nudges + 1));

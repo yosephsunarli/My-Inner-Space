@@ -6,7 +6,7 @@ import { liveBooks, getBook, getBook as getStoredBook, createBook, updateBook, d
 import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, coverChoicesHtml, paintCoverChoices } from '../cover.js';
 import { PRESETS, applyBg } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
-import { icon, openSheet, confirmSheet, toast, closeWatcher } from '../ui.js';
+import { icon, openSheet, confirmSheet, toast, closeWatcher, calm } from '../ui.js';
 import { chapterList, chapterBook, chapterSpineHtml, paintChapterCovers, chapterSheet } from './chapter.js';
 import { letterShelfHtml } from './letters.js';
 
@@ -16,8 +16,8 @@ const H = 300;
 const D = 64;
 const GAP = 3;
 const DECOR = ['🪴', 'stack', '🕯️', '🧸', 'stack2', '⏰', '🌵'];
+const K_MIN = 0.7; // how small the books may get so the bookcase fits on a short screen
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function bookMeta(b) {
   const list = entriesOfBook(b.id);
@@ -80,15 +80,47 @@ export function renderShelf(root, app) {
     return d.startsWith('stack') ? `<span class="decor stack ${d}" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="decor" aria-hidden="true">${d}</span>`;
   }
 
+  // On a short screen the books and shelves get smaller (k, not below K_MIN) so the whole bookcase
+  // fits without scrolling; if it cannot fit even then, it stays full size and the page scrolls.
+  const bookcase = view.querySelector('.bookcase');
+  const room = () => {
+    const main = view.parentElement;
+    const padB = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+    return window.innerHeight - (bookcase.getBoundingClientRect().top + window.scrollY) - padB;
+  };
+  let fitFor = null; // the room the bookcase was last fitted into
   function draw() {
+    const space = room();
+    fitFor = Math.round(space);
+    build(1);
+    let need = bookcase.offsetHeight;
+    if (need <= space) return;
+    let k = 1;
+    // what grows with k is each shelf's height above its top gap; the rest (planks, gaps, frame) stays
+    const gap = parseFloat(getComputedStyle(inner.querySelector('.shelf-row')).paddingTop) || 0;
+    for (let i = 0; i < 3 && need > space; i++) {
+      const grows = [...inner.querySelectorAll('.shelf-row')].reduce((n, row) => n + row.offsetHeight - gap, 0);
+      const next = Math.floor(((k * (space - (need - grows))) / grows) * 1000) / 1000;
+      if (!(next >= K_MIN)) {
+        if (k < 1) build(1);
+        return;
+      }
+      k = Math.min(k - 0.001, next);
+      build(k);
+      need = bookcase.offsetHeight;
+    }
+  }
+  function build(k) {
+    bookcase.style.setProperty('--k', k);
     const width = Math.max(240, inner.clientWidth - 16);
+    // shorter books are a little thinner too (not as much, so their names still fit)
     const size = (b, min, max) => {
-      const ht = spineHeight(b, min, max);
-      return { ht, w: Math.round((D * ht) / H) };
+      const full = spineHeight(b, min, max);
+      return { ht: Math.round(full * k), w: Math.round(((D * full) / H) * Math.sqrt(k)) };
     };
     const addSlot = (act, aria, label) => ({
       w: 34,
-      html: `<button class="spine add" data-act="${act}" style="height:150px;width:34px" aria-label="${esc(aria)}">${icon('plus')}<span class="sp-name">${esc(label)}</span></button>`,
+      html: `<button class="spine add" data-act="${act}" style="height:${Math.round(150 * k)}px;width:34px" aria-label="${esc(aria)}">${icon('plus')}<span class="sp-name">${esc(label)}</span></button>`,
     });
     const books = liveBooks().map((b) => {
       const { ht, w } = size(b);
@@ -248,13 +280,68 @@ export function renderShelf(root, app) {
     if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeStage();
   }
 
+  // ---------------- the letters: the top envelope flies out of the pile and opens ----------------
+  let flying = null;
+  async function openLetters(pile) {
+    if (flying || stage) return;
+    const env = pile.querySelector('.env:last-of-type');
+    if (calm() || !env) return app.go('#/surat');
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = Math.round(Math.min(280, vw * 0.7));
+    const ht = Math.round(w / 1.52);
+    const cy = Math.round(vh * 0.46);
+    const r = env.getBoundingClientRect();
+    const tilt = parseFloat(/rotate\((-?[\d.]+)deg\)/.exec(env.style.transform)?.[1]) || 0;
+    const k = env.offsetWidth / w;
+    const dx = r.left + r.width / 2 - vw / 2;
+    const dy = r.top + r.height / 2 - cy;
+    const el = h(`<div class="stage lt-stage" aria-hidden="true"><div class="stage-dim"></div>
+      <div class="lf" style="left:${(vw - w) / 2}px;top:${cy - ht / 2}px;width:${w}px;height:${ht}px">
+        <i class="lf-back"></i><span class="lf-paper"><i></i><i></i><i></i><i></i><i></i></span><i class="lf-front"></i><i class="lf-flap"></i>${env.classList.contains('blank') ? '' : '<i class="lf-seal"></i>'}
+      </div></div>`);
+    document.body.appendChild(el);
+    const fly = el.querySelector('.lf');
+    const me = (flying = { el, gone: false });
+    const live = () => flying === me && !me.gone;
+    env.style.visibility = 'hidden';
+    const finish = async () => {
+      if (!live()) return;
+      me.gone = true; // outlives the shelf: it fades out over the letters page
+      app.go('#/surat');
+      await wait(60);
+      el.classList.add('gone');
+      await wait(340);
+      el.remove();
+      if (flying === me) flying = null;
+    };
+    el.addEventListener('click', finish); // a tap skips the rest
+    requestAnimationFrame(() => el.classList.add('in'));
+    const start = `translate(${dx}px, ${dy}px) scale(${k}) rotate(${tilt}deg)`;
+    const lift = `translate(${dx}px, ${dy - 24}px) scale(${k * 1.15}) rotate(${tilt}deg)`;
+    const anim = fly.animate([{ transform: start }, { transform: lift, offset: 0.25 }, { transform: 'none' }], {
+      duration: 580,
+      easing: 'cubic-bezier(.3,.7,.2,1)',
+      fill: 'forwards',
+    });
+    await anim.finished.catch(() => {});
+    if (!live()) return;
+    el.classList.add('open'); // the seal pops, the flap opens, the letter slides out
+    await wait(1150);
+    if (!live()) return;
+    el.classList.add('zoom');
+    await wait(340);
+    finish();
+  }
+
   // ---------------- events ----------------
   view.addEventListener('click', async (e) => {
     const sp = e.target.closest('[data-book]');
     if (sp) return openStage(sp.dataset.book, sp);
     const ch = e.target.closest('[data-chapter]');
     if (ch) return openStage(ch.dataset.chapter, ch, { kind: 'chapter' });
-    if (e.target.closest('[data-act=letters]')) return app.go('#/surat');
+    const pile = e.target.closest('[data-act=letters]');
+    if (pile) return openLetters(pile);
     if (e.target.closest('[data-act=newChapter]')) {
       const c = await chapterSheet();
       if (!c) return;
@@ -293,18 +380,34 @@ export function renderShelf(root, app) {
   });
   const onResize = debounce(() => !stage && draw(), 150);
   window.addEventListener('resize', onResize);
+  // the room is only right once the screen is up (its own bottom space, the install bar), and changes
+  // when something above the bookcase comes or goes: fit again then
+  let refit = 0;
+  const frame = new ResizeObserver(() => {
+    cancelAnimationFrame(refit);
+    refit = requestAnimationFrame(() => {
+      if (!stage && view.isConnected && Math.round(room()) !== fitFor) draw();
+    });
+  });
+  frame.observe(document.body);
+  if (view.parentElement) frame.observe(view.parentElement, { box: 'border-box' });
 
-  draw();
+  build(1);
+  requestAnimationFrame(() => !stage && view.isConnected && draw()); // before the first paint
   return {
     redraw: () => (stage ? stage.paint() : draw()),
     cleanup: () => {
       unsub();
+      frame.disconnect();
+      cancelAnimationFrame(refit);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('click', onStage);
       document.removeEventListener('keydown', onKey);
       stage?.watcher?.destroy();
       if (stage && !stage.detached) stage.el.remove();
       stage = null;
+      if (flying && !flying.gone) flying.el.remove();
+      flying = null;
     },
   };
 }

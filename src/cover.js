@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 import { BOOK_COLORS } from './backgrounds.js';
 import { icon } from './ui.js';
 
-export const COVER_PATTERNS = ['linen', 'polos', 'kulit', 'polka', 'garis', 'kotak', 'bunga', 'bintang', 'marmer'].map((id) => ({
+export const COVER_PATTERNS = ['linen', 'polos', 'kulit', 'polka', 'garis', 'kotak', 'bunga', 'bintang', 'marmer', 'hati', 'daun', 'ombak', 'zigzag', 'awan', 'tartan'].map((id) => ({
   id,
   get name() {
     return t('pattern.' + id);
@@ -62,6 +62,12 @@ function star(cx, cy, R) {
   }
   return `<polygon points='${pts.join(' ')}'/>`;
 }
+const HEART = 'M12 21s-7-4.6-9.3-9C1.2 9 3 5.5 6.5 5.5c2 0 3.5 1.2 5.5 3.3 2-2.1 3.5-3.3 5.5-3.3C21 5.5 22.8 9 21.3 12 19 16.4 12 21 12 21z';
+const heart = (cx, cy, k) => `<path transform='translate(${(cx - 12 * k).toFixed(1)} ${(cy - 12 * k).toFixed(1)}) scale(${k})' d='${HEART}'/>`;
+const leaf = (cx, cy, len, rot) =>
+  `<g transform='translate(${cx} ${cy}) rotate(${rot})'><path d='M0 0C${len * 0.3} ${-len * 0.3} ${len * 0.72} ${-len * 0.3} ${len} 0C${len * 0.72} ${len * 0.3} ${len * 0.3} ${len * 0.3} 0 0z'/></g>`;
+const cloud = (cx, cy, w) =>
+  `<ellipse cx='${cx}' cy='${cy}' rx='${w * 0.5}' ry='${w * 0.17}'/><circle cx='${cx - w * 0.17}' cy='${cy - w * 0.08}' r='${w * 0.18}'/><circle cx='${cx + w * 0.1}' cy='${cy - w * 0.14}' r='${w * 0.23}'/>`;
 function motif(id, rgb) {
   const f = `rgb(${rgb})`;
   const [r, g, b] = rgb.split(',').map((x) => (x / 255).toFixed(3));
@@ -69,6 +75,11 @@ function motif(id, rgb) {
     return svgUrl(`<svg ${SVG} width='44' height='44'><g fill='${f}' fill-opacity='.42'>${flower(11, 11, 3.2)}${flower(33, 33, 2.6)}</g><g fill='#ffd76a' fill-opacity='.9'><circle cx='11' cy='11' r='2'/><circle cx='33' cy='33' r='1.6'/></g></svg>`);
   if (id === 'bintang')
     return svgUrl(`<svg ${SVG} width='48' height='48'><g fill='${f}' fill-opacity='.5'>${star(12, 13, 6)}${star(36, 35, 4)}<circle cx='37' cy='11' r='1.2'/><circle cx='10' cy='37' r='1'/><circle cx='24' cy='25' r='.8'/></g></svg>`);
+  if (id === 'hati') return svgUrl(`<svg ${SVG} width='40' height='40'><g fill='${f}' fill-opacity='.45'>${heart(10, 10, 0.55)}${heart(30, 30, 0.42)}</g></svg>`);
+  if (id === 'daun') return svgUrl(`<svg ${SVG} width='46' height='46'><g fill='${f}' fill-opacity='.42'>${leaf(4, 14, 16, -30)}${leaf(26, 36, 14, -30)}${leaf(40, 8, 9, 150)}</g></svg>`);
+  if (id === 'ombak') return svgUrl(`<svg ${SVG} width='40' height='16'><path d='M-20 8q5 -6 10 0t10 0t10 0t10 0t10 0t10 0t10 0t10 0' fill='none' stroke='${f}' stroke-opacity='.45' stroke-width='2.2'/></svg>`);
+  if (id === 'zigzag') return svgUrl(`<svg ${SVG} width='24' height='18'><path d='M-6 5l6 8l6 -8l6 8l6 -8l6 8l6 -8' fill='none' stroke='${f}' stroke-opacity='.45' stroke-width='2.4' stroke-linejoin='round'/></svg>`);
+  if (id === 'awan') return svgUrl(`<svg ${SVG} width='70' height='56'><g fill='${f}' fill-opacity='.4'>${cloud(20, 18, 24)}${cloud(52, 44, 18)}</g></svg>`);
   if (id === 'marmer')
     return svgUrl(`<svg ${SVG} width='260' height='360'><filter id='m'><feTurbulence type='turbulence' baseFrequency='.006 .016' numOctaves='5' seed='7'/><feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} -5.5 0 0 0 1.25'/></filter><rect width='100%' height='100%' filter='url(#m)'/></svg>`);
   if (id === 'kulit')
@@ -88,8 +99,9 @@ export function applyCover(el, book, override = {}) {
   el.style.setProperty('--ov', ov);
   for (const cl of [...el.classList]) if (cl.startsWith('cv-')) el.classList.remove(cl);
   el.classList.add('cv', 'cv-' + (c.photo ? 'photo' : c.pattern));
-  // marble veins stay pale on most colours; only very light covers get grey veins
-  const tint = c.pattern === 'marmer' ? (luminance(color) > 0.45 ? '120,105,90' : '255,255,255') : ov;
+  // marble veins and clouds stay pale on most colours; only very light covers get grey ones
+  const L = luminance(color);
+  const tint = c.pattern === 'marmer' ? (L > 0.45 ? '120,105,90' : '255,255,255') : c.pattern === 'awan' ? (L > 0.45 ? '120,140,165' : '255,255,255') : ov;
   const pat = c.photo ? `url("${c.photo}")` : motif(c.pattern, tint);
   if (pat) el.style.setProperty('--cpat', pat);
   else el.style.removeProperty('--cpat');

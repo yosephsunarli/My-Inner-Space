@@ -127,6 +127,8 @@ html.is-locked .shell { visibility: hidden; }
 .shell[data-view='tulis'] .appbar,
 .shell[data-view='tulis'] .tabbar { display: none; }
 .shell[data-view='tulis'] .main { padding: 0; }
+/* the shelf has no write button to leave room for: when the bookcase fits on the screen, nothing scrolls */
+.shell[data-view='rak'] .main { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 16px); }
 
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
@@ -278,9 +280,30 @@ html.is-locked .shell { visibility: hidden; }
     radial-gradient(ellipse at 0% 55%, #b5efa6 0, transparent 50%), radial-gradient(ellipse at 100% 62%, #ffe285 0, transparent 50%),
     radial-gradient(ellipse at 30% 100%, #cdb6ff 0, transparent 50%), radial-gradient(ellipse at 85% 100%, #8fe3d4 0, transparent 45%);
 }
-:root[data-mode='dark'] :is(.paper-senja, .paper-laut, .paper-pantai, .paper-gunung, .paper-bukit, .paper-pelangi, .paper-konfeti, .paper-aurora) { filter: brightness(0.86); }
+/* everyday papers: an exercise book with its red margin, lavender lines, a picnic cloth, little stars, paw prints, clouds, coffee beans, rain */
+.paper-tulis { --pb: #fdfdfa; --pl: rgba(80, 135, 200, 0.34); background-image: linear-gradient(90deg, transparent 9px, rgba(222, 90, 82, 0.5) 9px 10.5px, transparent 10.5px); }
+.paper-lavender { --pb: #f6f1fb; --pi: #3a2f44; --pl: rgba(140, 110, 190, 0.3); }
+.paper-piknik {
+  --pb: #fff8f5;
+  background-image: linear-gradient(90deg, rgba(232, 112, 112, 0.1) 50%, transparent 50%), linear-gradient(rgba(232, 112, 112, 0.1) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+.paper-bintang { --pb: #fffaf0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='130'%3E%3Cg fill='%23f2c14e' fill-opacity='.5' stroke='%23f2c14e' stroke-opacity='.5' stroke-width='1.5'%3E%3Cpolygon points='25.1,18.1 26.5,23.4 31.9,24.6 27.2,27.6 27.8,33.1 23.5,29.6 18.4,31.8 20.5,26.6 16.8,22.5 22.3,22.8' stroke-linejoin='round'/%3E%3Cpolygon points='94.8,56.1 97.1,59.5 101.2,59 98.7,62.3 100.5,66 96.6,64.6 93.6,67.5 93.7,63.4 90,61.4 94,60.2' stroke-linejoin='round'/%3E%3Cpolygon points='45.7,99.3 45.9,102.7 49,104.2 45.8,105.4 45.4,108.8 43.2,106.1 39.9,106.8 41.8,103.9 40.1,100.9 43.4,101.8' stroke-linejoin='round'/%3E%3C/g%3E%3Cg fill='%23f2c14e' fill-opacity='.45'%3E%3Ccircle cx='80' cy='18' r='1.6'/%3E%3Ccircle cx='112' cy='108' r='1.4'/%3E%3Ccircle cx='14' cy='72' r='1.2'/%3E%3Ccircle cx='66' cy='78' r='1'/%3E%3C/g%3E%3C/svg%3E"); }
+.paper-tapak { --pb: #fbf5ee; --pi: #3b2d24; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='%23b98d6e' fill-opacity='.24'%3E%3Cg transform='translate(28 30) rotate(-20) scale(1.1)'%3E%3Cellipse cy='3.5' rx='5' ry='4.2'/%3E%3Ccircle cx='-5.6' cy='-2.6' r='2'/%3E%3Ccircle cx='-2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='5.6' cy='-2.6' r='2'/%3E%3C/g%3E%3Cg transform='translate(52 62) rotate(-8) scale(1.1)'%3E%3Cellipse cy='3.5' rx='5' ry='4.2'/%3E%3Ccircle cx='-5.6' cy='-2.6' r='2'/%3E%3Ccircle cx='-2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='5.6' cy='-2.6' r='2'/%3E%3C/g%3E%3Cg transform='translate(104 92) rotate(25) scale(0.9)'%3E%3Cellipse cy='3.5' rx='5' ry='4.2'/%3E%3Ccircle cx='-5.6' cy='-2.6' r='2'/%3E%3Ccircle cx='-2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='5.6' cy='-2.6' r='2'/%3E%3C/g%3E%3Cg transform='translate(88 124) rotate(12) scale(0.9)'%3E%3Cellipse cy='3.5' rx='5' ry='4.2'/%3E%3Ccircle cx='-5.6' cy='-2.6' r='2'/%3E%3Ccircle cx='-2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='2' cy='-6.2' r='2.1'/%3E%3Ccircle cx='5.6' cy='-2.6' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); }
+.paper-awan { --pb: #e9f3fc; --pi: #2c3846; --pl: rgba(70, 120, 180, 0.3); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='140'%3E%3Cg fill='%23fff' fill-opacity='.95'%3E%3Cellipse cx='46' cy='34' rx='26' ry='8.8'/%3E%3Ccircle cx='37.2' cy='29.8' r='9.4'/%3E%3Ccircle cx='51.2' cy='26.7' r='12'/%3E%3Cellipse cx='136' cy='92' rx='20' ry='6.8'/%3E%3Ccircle cx='129.2' cy='88.8' r='7.2'/%3E%3Ccircle cx='140' cy='86.4' r='9.2'/%3E%3Cellipse cx='40' cy='122' rx='15' ry='5.1'/%3E%3Ccircle cx='34.9' cy='119.6' r='5.4'/%3E%3Ccircle cx='43' cy='117.8' r='6.9'/%3E%3C/g%3E%3C/svg%3E"); }
+.paper-kopi { --pb: #f6ecdf; --pi: #3b2a1c; --pl: rgba(120, 80, 45, 0.24); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='130'%3E%3Cg transform='translate(24 24) rotate(-30)'%3E%3Cellipse rx='8' ry='5.4' fill='%238a5a3b' fill-opacity='.2'/%3E%3Cpath d='M-6 0q3 -2.4 6 0t6 0' stroke='%23f6ecdf' stroke-width='1.3' fill='none'/%3E%3C/g%3E%3Cg transform='translate(96 42) rotate(40)'%3E%3Cellipse rx='7' ry='4.8' fill='%238a5a3b' fill-opacity='.2'/%3E%3Cpath d='M-5.3 0q2.6 -2.1 5.3 0t5.3 0' stroke='%23f6ecdf' stroke-width='1.3' fill='none'/%3E%3C/g%3E%3Cg transform='translate(56 104) rotate(10)'%3E%3Cellipse rx='7.5' ry='5.1' fill='%238a5a3b' fill-opacity='.2'/%3E%3Cpath d='M-5.6 0q2.8 -2.3 5.6 0t5.6 0' stroke='%23f6ecdf' stroke-width='1.3' fill='none'/%3E%3C/g%3E%3Cg transform='translate(116 112) rotate(-60)'%3E%3Cellipse rx='6' ry='4.1' fill='%238a5a3b' fill-opacity='.2'/%3E%3Cpath d='M-4.5 0q2.3 -1.8 4.5 0t4.5 0' stroke='%23f6ecdf' stroke-width='1.3' fill='none'/%3E%3C/g%3E%3Ccircle cx='88' cy='86' r='15' fill='none' stroke='%238a5a3b' stroke-opacity='.1' stroke-width='3'/%3E%3C/svg%3E"); }
+.paper-hujan { --pb: #eef3f8; --pi: #2c3542; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cg fill='%2381a6d6' fill-opacity='.32'%3E%3Cpath transform='translate(16 20) scale(1)' d='M0 -7C2 -3 4 0 4 2.5a4 4 0 0 1 -8 0C-4 0 -2 -3 0 -7z'/%3E%3Cpath transform='translate(62 40) scale(0.8)' d='M0 -7C2 -3 4 0 4 2.5a4 4 0 0 1 -8 0C-4 0 -2 -3 0 -7z'/%3E%3Cpath transform='translate(34 74) scale(0.9)' d='M0 -7C2 -3 4 0 4 2.5a4 4 0 0 1 -8 0C-4 0 -2 -3 0 -7z'/%3E%3Cpath transform='translate(82 84) scale(0.7)' d='M0 -7C2 -3 4 0 4 2.5a4 4 0 0 1 -8 0C-4 0 -2 -3 0 -7z'/%3E%3C/g%3E%3Cg stroke='%2381a6d6' stroke-opacity='.22' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M48 8l-3 9'/%3E%3Cpath d='M86 16l-3 9'/%3E%3Cpath d='M10 52l-3 9'/%3E%3Cpath d='M66 64l-3 9'/%3E%3C/g%3E%3C/svg%3E"); }
+.sw.paper-bintang, .paper-mini.paper-bintang { background-size: 64px 64px; }
+.sw.paper-tapak, .paper-mini.paper-tapak,
+.sw.paper-kopi, .paper-mini.paper-kopi { background-size: 64px 64px; }
+.sw.paper-awan, .paper-mini.paper-awan { background-size: 84px 66px; }
+.sw.paper-hujan, .paper-mini.paper-hujan { background-size: 48px 48px; }
+.sw.paper-piknik, .paper-mini.paper-piknik { background-size: 14px 14px; }
+:root[data-mode='dark'] :is(.paper-senja, .paper-laut, .paper-pantai, .paper-gunung, .paper-bukit, .paper-pelangi, .paper-konfeti, .paper-aurora, .paper-lavender, .paper-piknik, .paper-bintang, .paper-tapak, .paper-awan, .paper-kopi, .paper-hujan) { filter: brightness(0.86); }
 /* lined papers: rules live on the text area so each line of text sits on one */
 .paper-garis .ProseMirror,
+.paper-tulis .ProseMirror,
+.paper-lavender .ProseMirror,
 .paper-langit .ProseMirror,
 .paper-antik .ProseMirror,
 .paper-kraft .ProseMirror,
@@ -291,6 +314,7 @@ html.is-locked .shell { visibility: hidden; }
 }
 /* dark mode: pages dim to a lamp-lit sheet instead of glowing white */
 :root[data-mode='dark'] .paper-garis,
+:root[data-mode='dark'] .paper-tulis,
 :root[data-mode='dark'] .paper-titik,
 :root[data-mode='dark'] .paper-kotak { --pb: #2f2822; --pi: #efe5d4; --pl: rgba(170, 190, 220, 0.16); --pm: rgba(240, 140, 120, 0.28); }
 :root[data-mode='dark'] .paper-titik { background-image: radial-gradient(circle, rgba(240, 220, 190, 0.2) 1.1px, transparent 1.6px); }
@@ -584,6 +608,22 @@ html.is-locked .shell { visibility: hidden; }
   clip-path: polygon(0 10%, 3% 0, 50% 4%, 97% 0, 100% 12%, 98% 50%, 100% 90%, 96% 100%, 50% 95%, 3% 100%, 0 88%, 2% 50%);
 }
 .pstk.is-tape { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.18)); }
+/* word stickers: a die-cut label whose lettering fills the sticker's width (--n = number of letters) */
+.pstk.is-label, .stk-grid.words .stk-pick { container-type: inline-size; }
+.stk-lbl {
+  display: inline-block; white-space: nowrap; padding: 0.16em 0.55em 0.22em; border-radius: 0.45em; line-height: 1.05;
+  font-family: var(--f-hand); font-weight: 700; font-size: calc(100cqw / (0.5 * var(--n) + 1.3)); color: #3a2e27;
+  background: var(--lb, #ffd9e2); transform: rotate(-2deg);
+  box-shadow: 0 0 0 0.09em #fff, 0 0.12em 0.25em 0.06em rgba(0, 0, 0, 0.2);
+}
+.stk-lbl.c1 { --lb: #ffd9e2; }
+.stk-lbl.c2 { --lb: #ffe8a3; }
+.stk-lbl.c3 { --lb: #c8ecd6; }
+.stk-lbl.c4 { --lb: #cfe4fa; }
+.stk-lbl.c5 { --lb: #e3d6f7; }
+.stk-lbl.c6 { --lb: #ffd8bf; }
+.stk-grid.words { grid-template-columns: repeat(2, 1fr); }
+.stk-grid.words .stk-lbl { font-size: min(calc(80cqw / (0.5 * var(--n) + 1.3)), 1.45rem); }
 /* a photo looks like a small print: white border, soft shadow, and it sits under the stickers */
 .pstk { z-index: 1; }
 .pstk.is-photo { z-index: 0; padding: 5px; background: #fff; border-radius: 3px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.05); }
@@ -636,6 +676,7 @@ html.is-locked .shell { visibility: hidden; }
 .hs.more-right > .hs-arrow.right .ic { animation: hint-nudge 1.3s ease-in-out 3; }
 @keyframes hint-nudge { 50% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .hs.more-right > .hs-arrow.right .ic { animation: none; } }
+:root[data-motion='off'] .hs.more-right > .hs-arrow.right .ic { animation: none; }
 .tool.on { background: var(--accent-soft); color: var(--accent); }
 .tool.rec { background: var(--danger); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
 
@@ -653,12 +694,6 @@ html.is-locked .shell { visibility: hidden; }
 }
 .sk-go .ic { width: 18px; height: 18px; }
 .sk.on .sk-go { display: none; }
-.sk-more {
-  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 8px; padding: 10px; border-radius: 10px;
-  border: 1.5px dashed color-mix(in srgb, var(--pi) 30%, transparent); color: color-mix(in srgb, var(--pi) 75%, transparent); font-weight: 700; font-size: 0.88rem;
-}
-.sk-more .ic { width: 18px; height: 18px; }
-.sk-more[hidden] { display: none; }
 /* the paper under the drawing: plain, lines, dots or squares, in canvas units so they look the same on every screen */
 :is(.sk-sheet, .sk-bgprev)[data-bg='lines'] { background-image: linear-gradient(to bottom, transparent calc(6cqw - 1px), var(--pl) calc(6cqw - 1px)); background-size: 100% 6cqw; }
 :is(.sk-sheet, .sk-bgprev)[data-bg='dots'] { background-image: radial-gradient(circle, color-mix(in srgb, var(--pi) 32%, transparent) 0.4cqw, transparent 0.55cqw); background-size: 5cqw 5cqw; background-position: 2.5cqw 2.5cqw; }
@@ -931,14 +966,26 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 .fatal { padding: 40px 24px; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+/* animations off (Atur → Tampilan): nothing moves, and no see-through blur, which is slow on older phones */
+:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
+:root[data-motion='off'] :is(.appbar, .topbar) { backdrop-filter: none; background: var(--desk); }
+:root[data-motion='off'] .stage-dim { backdrop-filter: none; }
 
 /* thumbnails of lined papers (their rules normally live on the text area) */
 .sw.paper-garis, .paper-mini.paper-garis,
+.sw.paper-lavender, .paper-mini.paper-lavender,
 .sw.paper-langit, .paper-mini.paper-langit {
   background-image: linear-gradient(transparent 8px, var(--pl) 8px);
   background-size: 100% 9px;
+}
+.sw.paper-tulis, .paper-mini.paper-tulis {
+  background-image: linear-gradient(90deg, transparent 5px, rgba(222, 90, 82, 0.5) 5px 6px, transparent 6px), linear-gradient(transparent 8px, var(--pl) 8px);
+  background-size: 100% 100%, 100% 9px;
 }
 .sw.paper-antik, .paper-mini.paper-antik,
 .sw.paper-kraft, .paper-mini.paper-kraft,
@@ -966,7 +1013,12 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
   background-image: linear-gradient(90deg, rgba(var(--ov), 0.28) 50%, transparent 50%), linear-gradient(rgba(var(--ov), 0.28) 50%, transparent 50%);
   background-size: 20px 20px;
 }
-.cv-bunga, .cv-bintang { background-image: var(--cpat); }
+.cv-bunga, .cv-bintang, .cv-hati, .cv-daun, .cv-ombak, .cv-zigzag, .cv-awan { background-image: var(--cpat); }
+.cv-tartan {
+  background-image: repeating-linear-gradient(90deg, rgba(var(--ov), 0.17) 0 7px, transparent 7px 22px, rgba(0, 0, 0, 0.13) 22px 30px, transparent 30px 44px),
+    repeating-linear-gradient(0deg, rgba(var(--ov), 0.17) 0 7px, transparent 7px 22px, rgba(0, 0, 0, 0.13) 22px 30px, transparent 30px 44px),
+    repeating-linear-gradient(90deg, transparent 0 13px, rgba(var(--ov), 0.32) 13px 14px, transparent 14px 44px);
+}
 .cv-marmer { background-image: var(--cpat); background-size: cover; }
 .cv-photo { background-image: var(--cpat); background-size: cover; background-position: center; }
 .book-spine.cv { background-size: auto; }
@@ -1006,7 +1058,9 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
   background: repeating-linear-gradient(90deg, var(--back) 0 46px, var(--back-2) 46px 48px, var(--back) 48px 93px, rgba(0, 0, 0, 0.06) 93px 96px), var(--back);
   box-shadow: inset 0 10px 18px rgba(0, 0, 0, 0.35), inset 0 -4px 10px rgba(0, 0, 0, 0.2);
 }
-.shelf-row { display: flex; align-items: flex-end; gap: 3px; min-height: 192px; padding: 18px 8px 0; position: relative; }
+.shelf-row { display: flex; align-items: flex-end; gap: 3px; min-height: calc(192px * var(--k, 1)); padding: 18px 8px 0; position: relative; }
+/* --k < 1: a short screen, where the books are drawn smaller so the bookcase fits (shelf.js) */
+.bookcase .sp-name { font-size: calc(1.18rem * (0.3 + 0.7 * var(--k, 1))); }
 .plank {
   height: 15px; position: relative; z-index: 1;
   background: linear-gradient(var(--plank-1), var(--plank-2) 70%, var(--wood-d));
@@ -1041,7 +1095,7 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 }
 .spine.add::before, .spine.add::after { display: none; }
 .spine.add .ic { width: 18px; height: 18px; flex: none; }
-.spine.add .sp-name { font-size: 1rem; }
+.spine.add .sp-name { font-size: calc(1rem * (0.3 + 0.7 * var(--k, 1))); }
 .decor { margin-left: auto; align-self: flex-end; font-size: 2.5rem; line-height: 1; padding: 0 6px 1px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35)); }
 .decor.stack { display: flex; flex-direction: column; align-items: center; gap: 0; padding-bottom: 0; }
 .decor.stack i { display: block; height: 11px; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
@@ -1152,6 +1206,8 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
   .stage.idle .stage-book { animation: none; }
   .spine { transition: none; }
 }
+:root[data-motion='off'] .stage.idle .stage-book { animation: none; }
+:root[data-motion='off'] .spine { transition: none; }
 
 /* ---------------- people & favourites ---------------- */
 :root { --star: #dc9a12; }
@@ -1286,7 +1342,7 @@ dialog.tour.out { animation: fadeout 0.18s forwards; }
   background: #fbf5e6; color: #3a2e27; font: 800 0.5rem/1.3 var(--f-ui); letter-spacing: 0.02em; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
 }
 
-.lt-shelf { min-height: 124px; }
+.lt-shelf { min-height: calc(124px * var(--k, 1)); }
 .lt-pile { display: flex; align-items: flex-end; gap: 14px; min-width: 0; padding: 0 2px 2px; text-align: left; }
 .lt-stack { position: relative; flex: none; width: 84px; transition: transform 0.18s ease; }
 .lt-pile:hover .lt-stack, .lt-pile:focus-visible .lt-stack { transform: translateY(-5px); }
@@ -1314,6 +1370,48 @@ dialog.tour.out { animation: fadeout 0.18s forwards; }
 .lt-note small { font-size: 0.7rem; font-weight: 700; color: #7a6a5c; }
 .lt-pile.due .lt-note { box-shadow: 0 0 0 2px var(--accent), 0 3px 6px rgba(0, 0, 0, 0.35); }
 .lt-shelf .decor { font-size: 2.1rem; }
+/* the top envelope of the pile flying to the middle and opening on its way to the letters page */
+.lt-stage .lf { position: absolute; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.35)); }
+.lt-stage .lf > * { position: absolute; }
+.lf-back { inset: 0; border-radius: 6px; background: #e4d0aa; }
+.lf-paper {
+  z-index: 1; left: 7%; right: 7%; top: 6%; height: 90%; padding: 10% 9% 0; border-radius: 3px;
+  display: flex; flex-direction: column; gap: 9%; background: #fffaf0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+.lf-paper i { display: block; height: 3px; flex: none; border-radius: 3px; background: rgba(90, 70, 55, 0.26); }
+.lf-paper i:nth-child(1) { width: 42%; background: rgba(192, 100, 63, 0.5); }
+.lf-paper i:nth-child(3) { width: 86%; }
+.lf-paper i:nth-child(4) { width: 94%; }
+.lf-paper i:nth-child(5) { width: 58%; }
+.lf-front {
+  z-index: 2; inset: 0; border-radius: 6px; clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+  background: linear-gradient(to top right, transparent 49.6%, rgba(120, 90, 50, 0.2) 50%, transparent 50.4%),
+    linear-gradient(to top left, transparent 49.6%, rgba(120, 90, 50, 0.2) 50%, transparent 50.4%), #f6ead2;
+}
+.lf-flap {
+  z-index: 3; left: 0; right: 0; top: 0; height: 60%; border-radius: 6px 6px 0 0; transform-origin: 50% 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%); background: linear-gradient(#efe1c4, #e6d4b0);
+}
+.lf-seal {
+  z-index: 4; left: 50%; top: 58%; width: 17%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, #d8665a, #9c2f25 70%); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(0, 0, 0, 0.12);
+}
+.lt-stage.open .lf-seal { animation: lf-seal 0.3s ease-in forwards; }
+.lt-stage.open .lf-flap { animation: lf-flap 0.46s cubic-bezier(0.4, 0, 0.3, 1) 0.2s forwards; }
+.lt-stage.open .lf-paper { animation: lf-paper 0.55s cubic-bezier(0.3, 0.7, 0.2, 1) 0.58s forwards; }
+.lt-stage.zoom .lf-paper { animation: lf-paper-zoom 0.4s ease-in forwards; }
+.lt-stage.zoom :is(.lf-back, .lf-front, .lf-flap) { opacity: 0; transition: opacity 0.3s; }
+.lt-stage.gone .lf { opacity: 0; transition: opacity 0.3s; }
+@keyframes lf-seal { 35% { transform: translate(-50%, -50%) scale(1.2); } to { transform: translate(-50%, -50%) scale(0.3); opacity: 0; } }
+/* past halfway the flap goes behind the letter */
+@keyframes lf-flap {
+  from { transform: perspective(600px) rotateX(0deg); z-index: 3; }
+  49% { z-index: 3; }
+  50% { z-index: 0; filter: brightness(0.92); }
+  to { transform: perspective(600px) rotateX(180deg); z-index: 0; filter: brightness(0.88); }
+}
+@keyframes lf-paper { to { transform: translateY(-62%); } }
+@keyframes lf-paper-zoom { from { transform: translateY(-62%); } to { transform: translateY(-40%) scale(2.4); opacity: 0; } }
 @media (max-width: 430px) {
   .lt-note { max-width: 158px; }
 }
@@ -1408,6 +1506,8 @@ dialog.tour.out { animation: fadeout 0.18s forwards; }
   .lt-read.opening .envelope { display: none; }
   .lt-read.opening .letter-paper { animation: none; }
 }
+:root[data-motion='off'] .lt-read.opening .envelope { display: none; }
+:root[data-motion='off'] .lt-read.opening .letter-paper { animation: none; }
 .letter-due { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; margin: 0 0 12px; border-radius: 16px; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); text-align: left; }
 .ld-env { position: relative; inset: auto; flex: none; width: 46px; height: 34px; animation: wiggle 2.4s ease-in-out infinite; }
 .ld-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

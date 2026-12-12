@@ -25,7 +25,8 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
 - Foto: ditempel bebas kayak stiker, gaya foto cetak (pinggiran putih, bayangan). Geser, ubah ukuran
   (20–100% lebar halaman), putar, hapus. Dikecilkan ke 1080 px WebP; bisa juga tempel/drag. Halaman memanjang
   sendiri kalau foto/stiker ditaruh di bawah. Foto lama yang ada di dalam tulisan tetap tampil
-- Stiker: 6 paket emoji (gaya stiker potong) + 7 selotip washi. Ditempel bebas di mana aja di halaman:
+- Stiker: 9 paket emoji (gaya stiker potong: hewan, ekspresi, sayang, alam, jajan, seru, jalan-jalan,
+  sehari-hari, seni) + 12 stiker tulisan ("Hari ini", "Semangat!", dll., ikut bahasa aplikasi) + 12 selotip washi. Ditempel bebas di mana aja di halaman:
   ketuk buat milih, geser buat mindahin, tarik bulatan oranye buat ubah ukuran/putar, × buat copot.
   Maks 30 stiker + foto per halaman (foto selalu di bawah stiker); posisinya ikut lebar halaman jadi sama
   di HP dan laptop
@@ -43,15 +44,18 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   pilih cuaca/suhu sendiri, atau hapus. Ikon cuaca + suhu tampil besar di sebelah tanggal, nama tempat di bawahnya. Untuk tanggal lain cuacanya cuaca hari itu (Open-Meteo, arsip untuk
   yang lama). Gratis tanpa API key: Open-Meteo (cuaca) + BigDataCloud (nama tempat). Yang dikirim ke sana cuma
   koordinat yang dibulatkan (±1 km); yang disimpan cuma nama tempat + koordinat ±1 km. Tampil juga di kartu Kenangan
-- Latar kertas: 18 pilihan + foto sendiri, untuk satu catatan atau seluruh buku. Termasuk 8 tema gambar
-  (SVG di CSS, tanpa file): Senja, Laut, Pantai, Gunung, Bukit hijau, Pelangi, Konfeti, Warna-warni
+- Latar kertas: 26 pilihan + foto sendiri, untuk satu catatan atau seluruh buku. Termasuk 8 tema gambar
+  (SVG di CSS, tanpa file): Senja, Laut, Pantai, Gunung, Bukit hijau, Pelangi, Konfeti, Warna-warni, dan
+  kertas sehari-hari: Buku tulis (garis + pinggir merah), Lavender, Piknik, Bintang, Tapak kucing, Awan, Kopi, Hujan
 - Banyak buku diari, dipajang di **rak buku kayu**: ketuk buku → keluar dari rak & muter nunjukin
   sampulnya → "Buka buku" → sampul kebuka dan masuk ke kalender buku itu
+  Kalau lemarinya muat satu layar, halamannya ga bisa di-scroll; di layar pendek buku & raknya dikecilin
+  secukupnya (paling kecil 70%) biar muat, kalau tetap ga muat ukurannya normal dan bisa di-scroll
 - Menu nama buku di kiri atas ("Buku & bab"): semua buku plus Bab hidup, masing-masing dengan tanda jenisnya
   (Diari / Buku mimpi / Buku gambar / Bab); pilih buku → ganti buku, pilih bab → buka halaman bab (selama halaman bab kebuka,
   nama di kiri atas jadi nama bab itu)
-- Sampul bisa diatur: 14 warna + warna bebas, 9 motif (linen, polos, kulit, polkadot, garis miring,
-  kotak-kotak, bunga, bintang, marmer) atau foto sendiri, plus stiker emoji; tiap buku juga punya
+- Sampul bisa diatur: 14 warna + warna bebas, 15 motif (linen, polos, kulit, polkadot, garis miring,
+  kotak-kotak, bunga, bintang, marmer, hati, daun, ombak, zigzag, awan, tartan) atau foto sendiri, plus stiker emoji; tiap buku juga punya
   latar halaman bawaan sendiri
 - Bisa pilih layar pertama pas dibuka: Kalender atau Rak buku (menu Atur → Tampilan)
 - Kolom tag sendiri di bawah judul (kayak tag di blog/forum): ketik kata lalu Enter, koma, atau spasi;
@@ -79,7 +83,8 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   Isi diari tidak diterjemahkan; nama buku bawaan ("Diari Harian" / "Daily Diary") ikut bahasa selama belum diganti
 - Ngetik pakai suara (ikut bahasa app, Chrome/Edge/Safari)
 - Kunci PIN 4 angka (cuma di HP itu; mengunci layar, **bukan** enkripsi)
-- Tema terang/gelap, unduh/pulihkan cadangan `.json`
+- Tema terang/gelap, Animasi nyala/mati (per perangkat; kalau mati semua gerakan berhenti dan blur di bar atas
+  dihilangin biar HP lama tetap lancar; ikut juga setelan "kurangi gerakan" di HP), unduh/pulihkan cadangan `.json`
 - Bisa di-install ke layar utama (PWA) dan dibuka offline. Di browser yang bisa install (Chrome, Edge, Samsung Internet)
   muncul bar "Pasang" di semua layar kecuali halaman nulis & rekap (× buat sembunyiin selamanya) dan kartu Aplikasi di Atur, yang buka prompt install
   bawaan browser; di iPhone/iPad tombolnya nunjukin langkah Bagikan → Tambah ke Layar Utama. Kalau di-install,
@@ -100,7 +105,7 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   kertasnya / tombol **Gambar** → mode gambar: toolbar ganti jadi alat gambar (pena, kuas — tebal-tipis ikut tekanan
   stylus, kalau pakai jari ikut kecepatan —, stabilo transparan, penghapus, ember cat, garis, kotak, lingkaran),
   12 warna + warna lain, 3 ukuran, undo/redo (Ctrl+Z / Ctrl+Shift+Z), hapus semua, latar kertas gambar per halaman
-  (polos / garis / titik / kotak), **Panjangkan kertas** (nambah ke bawah, sampai 4× tinggi awal). Satu jari gambar,
+  (polos / garis / titik / kotak); kertasnya satu lembar (4:5). Satu jari gambar,
   dua jari geser halaman; **Selesai**, Esc, atau tombol back HP keluar dari mode gambar. Gambarnya disimpan sebagai
   satu gambar (webp, 1200 px lebar, latar tembus pandang) di halaman itu dan ikut sync/backup; muncul juga di foto
   Bab hidup dan rekap tahunan. Hari yang ada gambarnya ditandai kuas di kalender
@@ -111,7 +116,8 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   periodenya ikut dikasih tag, jadi isinya nggak berubah. Isi bab: jumlah halaman &
   kata, mood paling sering, foto-fotonya, daftar halamannya. Plus cerita bab dan momen penting (garis waktu).
   Bab boleh tumpang tindih
-- **Surat ke masa depan** (rak paling bawah di lemari: tumpukan amplop bersegel + catatan kecil): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /
+- **Surat ke masa depan** (rak paling bawah di lemari: tumpukan amplop bersegel + catatan kecil; diketuk, amplop paling atas
+  terbang ke tengah, segelnya lepas, tutupnya kebuka, suratnya keluar, lalu masuk ke halaman Surat — ketuk buat lewatin): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /
   tanggal sendiri, lalu disegel: isinya nggak bisa dibaca sebelum harinya. Ada tombol pengingat Google Calendar
   (cuma tanggal + judul umum, isi surat nggak ikut). Pas harinya, surat muncul di atas kalender dan dibuka
   dengan animasi amplop. Draf surat yang belum disegel disimpan di HP

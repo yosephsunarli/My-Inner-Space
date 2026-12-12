@@ -82,6 +82,10 @@ export function renderSettings(root, app) {
           ['light', t('set.light')],
           ['dark', t('set.dark')],
         ])}</div>
+        <div class="field"><span>${esc(t('set.motion'))}</span>${seg('motion', localStorage.getItem('lembar.motion') || 'on', [
+          ['on', t('set.on')],
+          ['off', t('set.off')],
+        ])}</div>
         <div class="field"><span>${esc(t('set.start'))}</span>${seg('start', localStorage.getItem('lembar.start') || 'kalender', [
           ['kalender', t('tab.home')],
           ['rak', t('set.shelf')],

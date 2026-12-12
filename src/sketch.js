@@ -7,7 +7,7 @@
 // Tools: pen, brush (thicker when a stylus presses harder; with a finger, thinner when fast),
 // highlighter, eraser, paint bucket, line, box and circle, in 12 colours or any other, 3 sizes.
 import { t } from './i18n.js';
-import { esc, SK_W, SK_H0, SK_STEP, SK_HMAX, SKETCH_BGS } from './util.js';
+import { esc, SK_W, SK_H0, SK_HMAX, SKETCH_BGS } from './util.js';
 import { icon, openSheet, confirmSheet, scrollHints, closeWatcher } from './ui.js';
 import { floodFill } from './floodfill.js';
 
@@ -154,7 +154,7 @@ function scrollerOf(el) {
 // value: { w, h, bg, src } or null. onChange gets the new value a moment after each change;
 // onMode(true/false) when draw mode starts or ends. The tool bar goes into barHost.
 export function createSketch(host, { value, onChange, onMode, barHost }) {
-  let H = clampH(value?.h);
+  const H = clampH(value?.h); // one sheet; pages drawn longer in v0.12.4 keep their length
   let bg = SKETCH_BGS.includes(value?.bg) ? value.bg : 'plain';
   let { tool, color, size } = readPref();
   let on = false;
@@ -167,15 +167,13 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
       <canvas class="sk-main"></canvas><canvas class="sk-live"></canvas>
       <button type="button" class="sk-go" data-sk="start">${icon('brush')}<span>${esc(t('sk.draw'))}</span></button>
     </div>
-    <button type="button" class="sk-more" data-sk="extend" hidden>${icon('plus')} ${esc(t('sk.extend'))}</button>
   </div>`;
   const sheet = host.querySelector('.sk-sheet');
   const main = host.querySelector('.sk-main');
   const live = host.querySelector('.sk-live');
-  const moreBtn = host.querySelector('.sk-more');
   const mctx = main.getContext('2d', { willReadFrequently: true });
   const lctx = live.getContext('2d');
-  let base = document.createElement('canvas'); // the picture as it was before the steps that can be undone
+  const base = document.createElement('canvas'); // the picture as it was before the steps that can be undone
 
   const fit = () => {
     for (const c of [main, live, base]) {
@@ -183,7 +181,6 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
       c.height = H;
     }
     sheet.style.aspectRatio = `${SK_W} / ${H}`;
-    moreBtn.hidden = !on || H >= SK_HMAX;
   };
   fit();
   const renderAll = () => {
@@ -235,16 +232,6 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
     const op = redos.pop();
     ops.push(op);
     applyOp(mctx, op);
-    changed();
-  };
-  const extend = () => {
-    if (H >= SK_HMAX) return;
-    const old = base;
-    H = Math.min(SK_HMAX, H + SK_STEP);
-    base = document.createElement('canvas');
-    fit();
-    base.getContext('2d').drawImage(old, 0, 0);
-    renderAll();
     changed();
   };
 
@@ -501,7 +488,6 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
   sheet.addEventListener('click', (e) => {
     if (!on && (e.target.closest('[data-sk=start]') || e.target === live)) enter();
   });
-  moreBtn.addEventListener('click', extend);
 
   const onKey = (e) => {
     if (!on || document.querySelector('dialog[open]')) return;
@@ -526,7 +512,6 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
     watcher = closeWatcher(() => exit());
     host.querySelector('.sk').classList.add('on');
     bar.hidden = false;
-    moreBtn.hidden = H >= SK_HMAX;
     paintBar();
     for (const h of hints) h.update();
     onMode?.(true);
@@ -539,7 +524,6 @@ export function createSketch(host, { value, onChange, onMode, barHost }) {
     watcher = null;
     host.querySelector('.sk').classList.remove('on');
     bar.hidden = true;
-    moreBtn.hidden = true;
     emit();
     onMode?.(false);
   }

@@ -16,7 +16,9 @@ export const PRESETS = ['garis', 'krem', 'titik', 'kotak', 'antik', 'kraft', 'la
   .map((id) => preset(id))
   .concat(preset('malam', 'light'))
   // scenery and colorful papers
-  .concat(['laut', 'pantai', 'gunung', 'bukit', 'pelangi', 'konfeti', 'aurora'].map((id) => preset(id)));
+  .concat(['laut', 'pantai', 'gunung', 'bukit', 'pelangi', 'konfeti', 'aurora'].map((id) => preset(id)))
+  // more everyday papers (v0.12.5)
+  .concat(['tulis', 'lavender', 'piknik', 'bintang', 'tapak', 'awan', 'kopi', 'hujan'].map((id) => preset(id)));
 
 export const DEFAULT_BG = { type: 'preset', id: 'garis' };
 

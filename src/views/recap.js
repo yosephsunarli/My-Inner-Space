@@ -8,7 +8,7 @@ import { weatherKind } from '../weather.js';
 import { allEntries, getBook, getBody } from '../store.js';
 import { chapterList, photosOf, isDrawing } from './chapter.js';
 import { letterList } from './letters.js';
-import { icon, avatar, toast } from '../ui.js';
+import { icon, avatar, toast, calm } from '../ui.js';
 
 // years that have a recap: past years with pages, and this year once December starts
 export function recapYears(today = todayStr()) {
@@ -313,7 +313,7 @@ export function renderRecap(root, app, year) {
 
   const go = (i) => {
     const n = Math.max(0, Math.min(list.length - 1, i));
-    track.scrollTo({ left: n * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    track.scrollTo({ left: n * track.clientWidth, behavior: calm() ? 'auto' : 'smooth' });
   };
   const mark = () => {
     at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));

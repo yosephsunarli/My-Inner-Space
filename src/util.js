@@ -168,7 +168,7 @@ export function initials(name) {
 }
 
 // Stickers on a page: { id, v, x, y, s, r }. x, y (centre) and s (width) are in page-width units so a
-// page looks the same on any screen; r is degrees. v is an emoji or a tape id like 'tape:pink'.
+// page looks the same on any screen; r is degrees. v is an emoji, a tape id like 'tape:pink' or a word sticker like 'lbl:today'.
 export const STICKER_MAX = 30;
 export const PHOTO_MAX_CHARS = 3_000_000; // one photo's data URL (they are shrunk long before this)
 export function cleanStickers(list) {
@@ -193,11 +193,10 @@ export function cleanStickers(list) {
     });
 }
 
-// The drawing on a sketchbook page: { w, h, bg, src }. w is always SK_W; the picture grows downwards
-// in SK_STEP steps up to SK_HMAX. bg is the pattern behind it; src is the picture (webp or png).
+// The drawing on a sketchbook page: { w, h, bg, src }. w is always SK_W and h is SK_H0 (pages made
+// longer in v0.12.4 keep their h, up to SK_HMAX). bg is the pattern behind it; src is the picture (webp or png).
 export const SK_W = 1200;
 export const SK_H0 = 1500;
-export const SK_STEP = 750;
 export const SK_HMAX = 6000;
 export const SKETCH_BGS = ['plain', 'lines', 'dots', 'grid'];
 export const SKETCH_MAX_CHARS = 8_000_000;

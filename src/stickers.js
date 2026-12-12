@@ -6,6 +6,9 @@ import { t } from './i18n.js';
 import { esc, uid, cleanStickers, STICKER_MAX } from './util.js';
 import { icon, openSheet, toast, scrollHints } from './ui.js';
 
+// a CSS url() for an SVG inside a style="" attribute (no quotes or brackets left in it)
+const svgBg = (svg) => `url(data:image/svg+xml,${encodeURIComponent(svg).replace(/[()']/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())})`;
+const SVGNS = "xmlns='http://www.w3.org/2000/svg'";
 export const TAPES = {
   pink: 'repeating-linear-gradient(45deg, #f4a7b9 0 7px, #f8c4d1 7px 14px)',
   mint: 'repeating-linear-gradient(-45deg, #9ed8c3 0 6px, #c2e8d9 6px 12px)',
@@ -14,7 +17,14 @@ export const TAPES = {
   lilac: 'radial-gradient(circle at 5px 5px, #b393d6 1.8px, transparent 2.4px) 0 0 / 11px 11px, #ddd0f0',
   kraft: 'repeating-linear-gradient(0deg, rgba(120, 80, 40, 0.18) 0 2px, transparent 2px 6px), #d2b48c',
   grid: 'linear-gradient(rgba(255,255,255,.55) 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, rgba(255,255,255,.55) 1px, transparent 1px) 0 0 / 8px 8px, #f19c83',
+  gingham: 'linear-gradient(90deg, rgba(229,72,77,.4) 50%, transparent 50%) 0 0 / 10px 10px, linear-gradient(rgba(229,72,77,.4) 50%, transparent 50%) 0 0 / 10px 10px, #fff6f4',
+  rainbow: 'linear-gradient(#f6a6a6 0 17%, #fbc79a 17% 33%, #fbe7a1 33% 50%, #bfe4b3 50% 67%, #a8d2ef 67% 83%, #c6b5ea 83%)',
+  heart: `${svgBg(`<svg ${SVGNS} width='18' height='18'><path transform='translate(3 3) scale(.5)' fill='#e8587a' d='M12 21s-7-4.6-9.3-9C1.2 9 3 5.5 6.5 5.5c2 0 3.5 1.2 5.5 3.3 2-2.1 3.5-3.3 5.5-3.3C21 5.5 22.8 9 21.3 12 19 16.4 12 21 12 21z'/></svg>`)} 0 0 / 18px 18px, #fbd3dc`,
+  star: `${svgBg(`<svg ${SVGNS} width='20' height='20'><polygon fill='#f6d56b' points='10,3 11.8,8 17,8 12.8,11.2 14.4,16.4 10,13.2 5.6,16.4 7.2,11.2 3,8 8.2,8'/></svg>`)} 0 0 / 20px 20px, #2f3b55`,
+  sage: 'repeating-linear-gradient(90deg, #b9cfa8 0 3px, #d3e3c6 3px 9px)',
 };
+// word stickers: lbl:<id>, the words in the page's language, each on a coloured label
+export const LABELS = ['today', 'yay', 'best', 'important', 'remember', 'thanks', 'love', 'finally', 'proud', 'spirit', 'tired', 'wow'];
 
 export const PACKS = [
   { id: 'cute', items: ['🐱', '🐶', '🐰', '🐻', '🐼', '🦊', '🐥', '🐸', '🐨', '🐹', '🦄', '🐧', '🐝', '🦋', '🐢', '🐳'] },
@@ -23,13 +33,23 @@ export const PACKS = [
   { id: 'nature', items: ['🌸', '🌷', '🌻', '🌼', '🍀', '🌿', '🌈', '☀️', '🌙', '⭐', '☁️', '🌧️', '❄️', '🌊', '🍁', '🌵'] },
   { id: 'food', items: ['☕', '🧋', '🍰', '🍩', '🍦', '🍓', '🍉', '🍑', '🍜', '🍕', '🍔', '🍪', '🍫', '🍞', '🍣', '🥐'] },
   { id: 'fun', items: ['🎉', '🎈', '🎁', '🎂', '🏆', '🎵', '📸', '✈️', '🏖️', '🎮', '📚', '✏️', '💡', '🧸', '🎧', '📌'] },
+  { id: 'words', items: LABELS.map((k) => `lbl:${k}`) },
+  { id: 'travel', items: ['🚗', '🚆', '🚲', '🛵', '⛵', '🗺️', '🧳', '🏝️', '⛰️', '🏕️', '🎡', '🗼', '🏯', '🌋', '📍', '🎫'] },
+  { id: 'daily', items: ['📝', '💻', '📱', '⏰', '📅', '🎓', '💼', '🏠', '🛏️', '🛁', '🧺', '🪴', '🔑', '💊', '🛒', '🧹'] },
+  { id: 'art', items: ['🎨', '🖌️', '🖍️', '✂️', '🖼️', '🧵', '🧶', '🎭', '🎬', '🎤', '🎹', '🎸', '🎻', '🥁', '📷', '🪄'] },
   { id: 'tape', items: Object.keys(TAPES).map((k) => `tape:${k}`) },
 ];
 
 const isTape = (v) => v.startsWith('tape:');
+const isLabel = (v) => v.startsWith('lbl:');
+const labelText = (v) => (LABELS.includes(v.slice(4)) ? t('stk.lbl.' + v.slice(4)) : v.slice(4));
 
 function inner(v) {
   if (isTape(v)) return `<i class="stk-tape" style="background:${TAPES[v.slice(5)] || TAPES.pink}"></i>`;
+  if (isLabel(v)) {
+    const words = labelText(v);
+    return `<span class="stk-lbl c${(Math.max(0, LABELS.indexOf(v.slice(4))) % 6) + 1}" style="--n:${[...words].length}">${esc(words)}</span>`;
+  }
   return `<span class="stk-e">${esc(v)}</span>`;
 }
 
@@ -49,8 +69,8 @@ export function stickerSheet(onPick) {
       (p) => `<button role="tab" aria-selected="${p.id === pack}" class="${p.id === pack ? 'on' : ''}" data-pack="${p.id}">${esc(t('stk.pack.' + p.id))}</button>`,
     ).join('');
     const items = PACKS.find((p) => p.id === pack).items;
-    grid.className = `stk-grid ${pack === 'tape' ? 'tapes' : ''}`;
-    grid.innerHTML = items.map((v) => `<button class="stk-pick" data-v="${esc(v)}" aria-label="${esc(isTape(v) ? t('stk.pack.tape') : v)}">${inner(v)}</button>`).join('');
+    grid.className = `stk-grid ${pack === 'tape' ? 'tapes' : pack === 'words' ? 'words' : ''}`;
+    grid.innerHTML = items.map((v) => `<button class="stk-pick" data-v="${esc(v)}" aria-label="${esc(isTape(v) ? t('stk.pack.tape') : isLabel(v) ? labelText(v) : v)}">${inner(v)}</button>`).join('');
     hints.update();
   };
   draw();
@@ -69,7 +89,7 @@ export function stickerSheet(onPick) {
 
 // ---------- the layer on the page ----------
 const isPhoto = (st) => st.v === 'photo';
-const kind = (st) => (isPhoto(st) ? 'is-photo' : isTape(st.v) ? 'is-tape' : '');
+const kind = (st) => (isPhoto(st) ? 'is-photo' : isTape(st.v) ? 'is-tape' : isLabel(st.v) ? 'is-label' : '');
 const handles = (st) =>
   `<button class="stk-x" data-stk-x aria-label="${esc(t(isPhoto(st) ? 'stk.removePhoto' : 'stk.remove'))}">${icon('close')}</button><span class="stk-h" data-stk-h aria-hidden="true"></span>`;
 // biggest and smallest size, as a share of the page width
@@ -262,7 +282,7 @@ export function createStickerLayer(page, { onChange }) {
         v,
         x: photo ? 0.5 : 0.5 + (Math.random() - 0.5) * 0.3,
         y: Math.max(0.1, midY / W),
-        s: photo ? (a > 1.15 ? 0.55 : 0.72) : isTape(v) ? 0.38 : 0.2,
+        s: photo ? (a > 1.15 ? 0.55 : 0.72) : isTape(v) ? 0.38 : isLabel(v) ? 0.32 : 0.2,
         r: Math.round((Math.random() - 0.5) * (photo ? 8 : isTape(v) ? 30 : 24)),
         ...(photo ? { src, a } : {}),
       };

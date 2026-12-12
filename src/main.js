@@ -43,6 +43,7 @@ function applyLook() {
   const dark = theme === 'dark' || (theme === 'auto' && darkMq.matches);
   document.documentElement.dataset.mode = dark ? 'dark' : 'light';
   document.documentElement.dataset.size = localStorage.getItem('lembar.size') || 'm';
+  document.documentElement.dataset.motion = localStorage.getItem('lembar.motion') === 'off' ? 'off' : 'on';
   document.querySelectorAll('meta[name=theme-color]').forEach((x) => x.remove());
   const m = document.createElement('meta');
   m.name = 'theme-color';

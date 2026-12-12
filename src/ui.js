@@ -75,6 +75,9 @@ const P = {
 };
 
 // ID | EN switch; the screen showing it handles clicks on [data-lang] (app.setLang).
+// animations off: the user's own switch (Atur → Tampilan, kept per device) or the system's "reduce motion"
+export const calm = () => document.documentElement.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export const langToggle = (cls = '') =>
   `<div class="lang-toggle ${cls}" role="group" aria-label="Bahasa / Language">${['id', 'en']
     .map((l) => `<button class="${getLang() === l ? 'on' : ''}" data-lang="${l}" aria-pressed="${getLang() === l}">${l.toUpperCase()}</button>`)
@@ -111,7 +114,7 @@ export function scrollHints(wrap, scroller) {
   };
   const onClick = (e) => {
     const a = e.target.closest('[data-hs]');
-    if (a && a.parentElement === wrap) scroller.scrollBy({ left: Number(a.dataset.hs) * scroller.clientWidth * 0.7, behavior: 'smooth' });
+    if (a && a.parentElement === wrap) scroller.scrollBy({ left: Number(a.dataset.hs) * scroller.clientWidth * 0.7, behavior: calm() ? 'auto' : 'smooth' });
   };
   scroller.addEventListener('scroll', update, { passive: true });
   wrap.addEventListener('click', onClick);
