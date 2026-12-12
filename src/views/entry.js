@@ -1,5 +1,6 @@
 // One diary page: date, mood, title, tags, rich text (mixed fonts & sizes), photos, stickers,
-// audio clips, background, voice typing, writing prompt.
+// audio clips, background, voice typing, writing prompt. In a sketchbook the page has a drawing
+// on top (see sketch.js) and the text under it is for a few words about it.
 import { h, esc, debounce, formatLong, parseDate, dayName, monthShort, cleanTag, TAG_MAX, todayStr, cleanPerson, personKey, PEOPLE_MAX, peopleIndex, peopleRanked } from '../util.js';
 import { t } from '../i18n.js';
 import { MOODS, moodOf } from '../moods.js';
@@ -16,17 +17,21 @@ import { WEATHER, weatherEmoji, weatherLabel, cleanPlace, cleanWeather, lookUpHe
 import { audioSheet } from '../audio.js';
 import { applyCover } from '../cover.js';
 import { VIDEO_MAX_MB, probeVideo } from '../video.js';
+import { chapterList, inChapter, chapterOfTag, chapterChipStyle } from './chapter.js';
+import { createSketch } from '../sketch.js';
 
 export function renderEntry(root, app, date) {
   const book = getBook(app.bookId);
   const id = entryId(book.id, date);
   const dream = book.kind === 'dream'; // a dream book: dream questions, dream tags, voice tools first
+  const sketchy = book.kind === 'sketch'; // a sketchbook: the drawing first, no writing questions
   let alive = true;
   let editor = null;
+  let sketch = null;
   let voice = null;
   const pset = dream ? 'dream' : 'day';
   let promptIdx = pickPrompt(date, [], pset);
-  const state = { title: '', mood: null, tags: [], people: [], fav: false, bg: null, content: null, stickers: [], place: null, weather: null, existed: false };
+  const state = { title: '', mood: null, tags: [], people: [], fav: false, bg: null, content: null, stickers: [], drawing: null, place: null, weather: null, existed: false };
 
   const d = parseDate(date);
   const tool = (act, ic, label) => `<button class="tool" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}">${icon(ic)}</button>`;
@@ -68,6 +73,7 @@ export function renderEntry(root, app, date) {
           <span class="pc-text"></span>
           <span class="pc-actions"><button class="chip-btn" data-act="use-prompt">${esc(t('prompt.use'))}</button><button class="chip-btn ghost" data-act="next-prompt" aria-label="${esc(t('prompt.another'))}">${icon('refresh')}</button></span>
         </div>
+        ${sketchy ? '<div class="sketch-host"></div>' : ''}
         <div class="editor-host"></div>
       </article>
     </div>
@@ -77,6 +83,7 @@ export function renderEntry(root, app, date) {
       <div class="toolbar-inner">
         <div class="tool-scroll">
           ${dream ? `${voiceSupported ? tool('mic', 'mic', t('entry.voice')) : ''}${tool('audio', 'wave', t('aud.title'))}<span class="tool-sep"></span>` : ''}
+          ${sketchy ? `${tool('draw', 'brush', t('sk.draw'))}<span class="tool-sep"></span>` : ''}
           ${TOOLS.map((x) => `<button class="tool" data-tool="${x.id}" aria-label="${esc(x.label)}" title="${esc(x.label)}">${icon(x.icon)}</button>`).join('')}
           <span class="tool-sep"></span>
           ${tool('font', 'type', t('style.font'))}
@@ -87,7 +94,7 @@ export function renderEntry(root, app, date) {
           ${dream ? '' : tool('audio', 'wave', t('aud.title'))}
           ${tool('video', 'video', t('vid.title'))}
           ${voiceSupported && !dream ? tool('mic', 'mic', t('entry.voice')) : ''}
-          ${tool('prompt', 'bulb', t('prompt.needIdea'))}
+          ${sketchy ? '' : tool('prompt', 'bulb', t('prompt.needIdea'))}
           ${tool('wx', 'cloudsun', t('wx.title'))}
           ${tool('bg', 'palette', t('bgsheet.title'))}
           <span class="tool-sep"></span>
@@ -159,9 +166,9 @@ export function renderEntry(root, app, date) {
     titleEl.style.height = titleEl.scrollHeight + 'px';
   };
   const isEmpty = () =>
-    !state.title.trim() && !state.mood && !state.stickers.length && (!editor || (editor.isEmpty && !/"type":"(image|audio|video)"/.test(JSON.stringify(editor.getJSON()))));
+    !state.title.trim() && !state.mood && !state.stickers.length && !state.drawing?.src && (!editor || (editor.isEmpty && !/"type":"(image|audio|video)"/.test(JSON.stringify(editor.getJSON()))));
   const renderChip = () => {
-    chip.hidden = !editor || !editor.isEmpty;
+    chip.hidden = sketchy || !editor || !editor.isEmpty;
     chip.querySelector('.pc-text').textContent = promptText(promptIdx, pset);
   };
   // the top bar only says whether the page is saving or saved; the trash button is always there,
@@ -183,12 +190,17 @@ export function renderEntry(root, app, date) {
   // ---------- tags (own field, like a blog post) ----------
   const renderTags = () => {
     tagChips.innerHTML = state.tags
-      .map((x) => `<span class="tchip">#${esc(x)}<button data-untag="${esc(x)}" aria-label="${esc(t('tag.remove', x))}">${icon('close')}</button></span>`)
+      .map((x) => {
+        const ch = chapterOfTag(x);
+        return `<span ${chipLook(ch, 'tchip')}>${ch ? icon('layers') : ''}#${esc(x)}<button data-untag="${esc(x)}" aria-label="${esc(t('tag.remove', x))}">${icon('close')}</button></span>`;
+      })
       .join('');
     const full = state.tags.length >= TAG_MAX;
     tagInput.disabled = full;
     tagInput.placeholder = full ? t('tag.full', TAG_MAX) : state.tags.length ? t('tag.more') : t('tag.add');
   };
+  // a life chapter's tag wears that chapter's colour and its icon
+  const chipLook = (ch, cls) => (ch ? `class="${cls} is-ch" style="${chapterChipStyle(ch)}" title="${esc(t('ch.title'))}: ${esc(ch.title)}"` : `class="${cls}"`);
   const addTag = (raw) => {
     const c = cleanTag(raw);
     if (!c || state.tags.includes(c) || state.tags.length >= TAG_MAX) return false;
@@ -206,14 +218,23 @@ export function renderEntry(root, app, date) {
     const n = new Map();
     for (const e of allEntries()) if (e.id !== id) for (const x of e.tags || []) n.set(x, (n.get(x) || 0) + 1);
     const used = [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => x);
-    return dream ? [...new Set([...t('dream.tags'), ...used])] : used;
+    // life chapters: the ones this day falls in come first, the others after the tags already used
+    const chs = chapterList().filter((ch) => ch.tag);
+    const now = chs.filter((ch) => inChapter(ch, date)).map((ch) => ch.tag);
+    const rest = chs.map((ch) => ch.tag);
+    return [...new Set([...now, ...(dream ? t('dream.tags') : []), ...used, ...rest])];
   };
   const renderSuggest = () => {
     const q = cleanTag(tagInput.value);
     const list = document.activeElement === tagInput && state.tags.length < TAG_MAX ? knownTags().filter((x) => !state.tags.includes(x) && (!q || x.includes(q))).slice(0, 8) : [];
     suggestEl.hidden = !list.length;
     suggestEl.innerHTML = list.length
-      ? `<small>${esc(t(dream ? 'dream.tagsLabel' : 'tag.used'))}</small>${list.map((x) => `<button class="tag" data-sugg="${esc(x)}">#${esc(x)}</button>`).join('')}`
+      ? `<small>${esc(t(dream ? 'dream.tagsLabel' : 'tag.used'))}</small>${list
+          .map((x) => {
+            const ch = chapterOfTag(x);
+            return `<button ${chipLook(ch, 'tag')} data-sugg="${esc(x)}">${ch ? icon('layers') : ''}#${esc(x)}</button>`;
+          })
+          .join('')}`
       : '';
   };
   const commitInput = () => {
@@ -317,7 +338,7 @@ export function renderEntry(root, app, date) {
     const text = editor.getText({ blockSeparator: '\n' });
     const isNew = !state.existed;
     saving = saving.then(() =>
-      saveEntry(book.id, date, { title: state.title.trim(), mood: state.mood, tags: state.tags, people: state.people, fav: state.fav, content, text, bg: state.bg, stickers: state.stickers, place: state.place, weather: state.weather }),
+      saveEntry(book.id, date, { title: state.title.trim(), mood: state.mood, tags: state.tags, people: state.people, fav: state.fav, content, text, bg: state.bg, stickers: state.stickers, drawing: state.drawing, place: state.place, weather: state.weather }),
     );
     await saving;
     state.existed = true;
@@ -346,6 +367,7 @@ export function renderEntry(root, app, date) {
       state.bg = body?.bg || null;
       state.content = body?.content || null;
       state.stickers = body?.stickers || [];
+      state.drawing = body?.drawing || null;
       state.place = meta.place || null;
       state.weather = meta.weather || null;
     }
@@ -360,9 +382,23 @@ export function renderEntry(root, app, date) {
     renderWx();
     stickers.set(state.stickers);
     state.stickers = stickers.get();
+    if (sketchy) {
+      sketch = createSketch(view.querySelector('.sketch-host'), {
+        value: state.drawing,
+        barHost: view,
+        onChange: (v) => {
+          state.drawing = v;
+          changed();
+        },
+        onMode: (on) => {
+          view.classList.toggle('drawing', on);
+          if (on) closePanel();
+        },
+      });
+    }
     editor = createEditor(view.querySelector('.editor-host'), {
       content: state.content,
-      placeholder: t(dream ? 'dream.bodyPh' : 'entry.bodyPh'),
+      placeholder: t(dream ? 'dream.bodyPh' : sketchy ? 'sk.bodyPh' : 'entry.bodyPh'),
       onUpdate: () => {
         renderChip();
         changed();
@@ -732,6 +768,7 @@ export function renderEntry(root, app, date) {
       changed();
     }
     if (act === 'mood') moodSheet();
+    if (act === 'draw') sketch?.enter();
     if (act === 'bg') bgSheet();
     if (act === 'wx') weatherSheet();
     if (act === 'book') app.pickBook();
@@ -806,12 +843,15 @@ export function renderEntry(root, app, date) {
     suggestEl.hidden = true;
   });
   const onHide = () => {
-    if (document.visibilityState === 'hidden') save.flush();
+    if (document.visibilityState !== 'hidden') return;
+    sketch?.flush();
+    save.flush();
   };
   document.addEventListener('visibilitychange', onHide);
   const onSaveKey = (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
     e.preventDefault();
+    sketch?.flush();
     if (save.pending()) save.flush();
     else if (state.existed) setStatus(t('entry.saved'), true);
   };
@@ -829,6 +869,7 @@ export function renderEntry(root, app, date) {
     if (tagInput.value.trim()) commitInput();
     if (pplInput.value.trim()) commitPerson();
     if (alive) {
+      sketch?.flush();
       save.flush();
       await saving;
       if (state.existed && isEmpty()) {
@@ -840,6 +881,7 @@ export function renderEntry(root, app, date) {
     tbHints.destroy();
     tpHints.destroy();
     stickers.destroy();
+    sketch?.destroy();
     editor?.destroy();
     editor = null;
   };

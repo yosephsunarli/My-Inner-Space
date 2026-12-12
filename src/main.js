@@ -11,7 +11,7 @@ import '@fontsource/courier-prime/700.css';
 import './styles.css';
 
 import { h, esc, todayStr, isDateStr } from './util.js';
-import { initStore, liveBooks, getBook, createBook, syncAdapter, pendingCount, onStoreChange, resetSyncState, wipeAll, relabelAutoBooks, getMedia, gcMedia } from './store.js';
+import { initStore, liveBooks, getBook, getItem, createBook, syncAdapter, pendingCount, onStoreChange, resetSyncState, wipeAll, relabelAutoBooks, getMedia, gcMedia } from './store.js';
 import { t, getLang, setLang, locale } from './i18n.js';
 import * as google from './google.js';
 import { createDrive } from './drive.js';
@@ -26,7 +26,7 @@ import { renderSearch } from './views/search.js';
 import { renderStats } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
 import { renderShelf } from './views/shelf.js';
-import { renderChapter } from './views/chapter.js';
+import { renderChapter, tagOldChapters, chapterList, chapterBook } from './views/chapter.js';
 import { renderLetters } from './views/letters.js';
 import { renderRecap } from './views/recap.js';
 import { renderSideCal } from './views/sidecal.js';
@@ -191,8 +191,13 @@ function iosInstallSteps() {
   });
 }
 
+// the life chapter whose page is open, if any
+const openChapterId = () => (location.hash.match(/^#\/bab\/([^/?]+)/) || [])[1];
+
+// the name up top: the open chapter's on a chapter page (the menu ticks it too), else the book's
 function renderHeader() {
-  const b = getBook(app.bookId);
+  const ch = openChapterId() && getItem('chapters', openChapterId());
+  const b = ch ? chapterBook(ch) : getBook(app.bookId);
   if (!b) return;
   bookBtn.innerHTML = `<span class="book-spine"></span><span class="bs-name">${esc(b.name)}</span>${icon('down', 'bs-caret')}`;
   applyCover(bookBtn.querySelector('.book-spine'), b);
@@ -247,27 +252,37 @@ chip.addEventListener('click', () => {
   });
 });
 
-// the book list sheet; picking a book re-opens the current screen (a page opens the same date in that book)
+// the book list sheet, with the life chapters under the books; each says what it is (diary, dream
+// journal, chapter). Picking a book re-opens the current screen (a page opens the same date in that
+// book); picking a chapter opens its page.
+const kindBadge = (kind) => {
+  const [ic, key] = { diary: ['pen', 'kind.diary'], dream: ['sparkle', 'kind.dream'], sketch: ['brush', 'kind.sketch'], chapter: ['layers', 'kind.chapter'] }[kind];
+  return `<span class="kind-badge k-${kind}">${icon(ic)}${esc(t(key))}</span>`;
+};
 function pickBook() {
   const books = liveBooks();
+  const chapters = chapterList();
+  const onChapter = openChapterId();
+  const row = (attr, id, name, kind, current) => `<button class="menu-item pick-row ${current ? 'current' : ''}" ${attr}="${id}">
+        <span class="book-spine" data-spof="${id}"></span><span class="pr-name">${esc(name)}</span>${kindBadge(kind)}</button>`;
   const s = openSheet({
-    title: t('set.books'),
-    body: `<div class="menu">${books
-      .map(
-        (b) => `<button class="menu-item ${b.id === app.bookId ? 'current' : ''}" data-book="${b.id}">
-        <span class="book-spine" data-spof="${b.id}"></span><span>${esc(b.name)}</span></button>`,
-      )
-      .join('')}
+    title: t(chapters.length ? 'shell.booksChapters' : 'set.books'),
+    body: `<div class="menu">${books.map((b) => row('data-book', b.id, b.name, b.kind === 'dream' || b.kind === 'sketch' ? b.kind : 'diary', b.id === app.bookId && !onChapter)).join('')}
+      ${chapters.length ? `<hr class="pick-sep">${chapters.map((ch) => row('data-chapter', ch.id, ch.title, 'chapter', ch.id === onChapter)).join('')}` : ''}
       <a class="menu-item" href="#/rak">${icon('book')}<span>${esc(t('shell.toShelf'))}<small>${esc(t('shell.toShelfSub'))}</small></span></a></div>`,
   });
   for (const b of books) applyCover(s.body.querySelector(`[data-spof="${b.id}"]`), b);
+  for (const ch of chapters) applyCover(s.body.querySelector(`[data-spof="${ch.id}"]`), chapterBook(ch));
   s.body.addEventListener('click', (e) => {
     const b = e.target.closest('[data-book]');
+    const ch = e.target.closest('[data-chapter]');
     if (b) {
       app.setBook(b.dataset.book);
-      route();
+      if (onChapter) go('#/');
+      else route();
     }
-    if (b || e.target.closest('a')) s.close();
+    if (ch) go(`#/bab/${ch.dataset.chapter}`);
+    if (b || ch || e.target.closest('a')) s.close();
   });
 }
 app.pickBook = pickBook;
@@ -492,10 +507,8 @@ window.addEventListener('hashchange', () => {
 // redraw list-like views when data changes (e.g. after a sync)
 let redrawTimer = null;
 onStoreChange((d) => {
-  if (d.books) {
-    ensureBook();
-    renderHeader();
-  }
+  if (d.books) ensureBook();
+  if (d.books || d.list === 'chapters' || d.list === '*') renderHeader();
   clearTimeout(redrawTimer);
   redrawTimer = setTimeout(() => {
     if (current?.redraw && current.name !== 'atur' && current.name !== 'rak') current.redraw();
@@ -606,6 +619,7 @@ async function start() {
   setVideoSource(async (id) => (await getMedia(id)) || app.sync?.fetchMedia(id));
   gcMedia().catch(() => {}); // videos no page has used for a while
   await relabelAutoBooks(); // e.g. a book synced from a phone set to the other language
+  await tagOldChapters().catch(() => {}); // chapters from before chapter tags
   app.bookId = localStorage.getItem('lembar.book');
   ensureBook();
 
@@ -614,6 +628,7 @@ async function start() {
   app.sync.subscribe(renderChip);
   onStoreChange((d) => {
     if (!d.remote) app.sync.soon();
+    else if (d.list === 'chapters' || d.list === '*') tagOldChapters().catch(() => {}); // from a device on an older version
   });
   window.addEventListener('online', () => app.sync.soon());
 

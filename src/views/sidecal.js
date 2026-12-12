@@ -26,7 +26,7 @@ export function renderSideCal(box, app, date) {
       const mood = e && moodOf(e.mood);
       const cls = ['cell', ds === today && 'today', ds === date && 'sel', e && 'has', ds > today && 'future', new Date(y, m0, d).getDay() === 0 && 'sun'].filter(Boolean).join(' ');
       cells += `<button class="${cls}" data-date="${ds}" ${ds > today ? 'disabled' : ''} aria-label="${d} ${esc(monthName(m0))}${e ? ', ' + esc(e.title || t('home.hasNote')) : ''}" ${ds === date ? 'aria-current="date"' : ''}>
-        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon('pen', 'cpen') : ''}${e?.fav ? icon('star', 'cfav') : ''}</button>`;
+        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon(e.drawn ? 'brush' : 'pen', 'cpen') : ''}${e?.fav ? icon('star', 'cfav') : ''}</button>`;
     }
     const pages = list.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
     box.innerHTML = `

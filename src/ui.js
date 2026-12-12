@@ -64,6 +64,14 @@ const P = {
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>',
   folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   sparkle: '<path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  brush: '<path d="M20 4.2c-2.6 1.4-6.9 5.6-8.8 8.4l1.9 1.9c2.8-1.9 7-6.2 8.4-8.8L20 4.2z"/><path d="M10.4 13.6c-2.2-.3-3.8 1.2-3.9 3.2-.1 1.4-.8 2.3-2 2.7 2.5 1.3 5.7.8 7-1.1.8-1.2.7-2.5-1.1-4.8z"/>',
+  marker: '<path d="M14.5 4.5l5 5-7.8 7.8-5-5z"/><path d="M6.7 12.3 5 17.6l1.4 1.4 5.3-1.7"/><path d="M4 21h7"/>',
+  eraser: '<path d="M8.5 19.5 3.8 14.8a1.6 1.6 0 0 1 0-2.3l8.7-8.7a1.6 1.6 0 0 1 2.3 0l5.4 5.4a1.6 1.6 0 0 1 0 2.3l-8.3 8z"/><path d="M8.5 19.5H20M7.8 8.5l7.7 7.7"/>',
+  bucket: '<path d="M5 11.5 11.5 5l7 7-5.2 5.2a2 2 0 0 1-2.8 0L5.4 12.1"/><path d="M5 11.5h13.5"/><path d="M9 3.5l2.5 1.5"/><path d="M20.5 15.5c.9 1.3 1.4 2.3 1.4 3a1.4 1.4 0 0 1-2.8 0c0-.7.5-1.7 1.4-3z"/>',
+  line: '<path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.4"/><circle cx="19" cy="5" r="1.4"/>',
+  square: '<rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/>',
+  circle: '<ellipse cx="12" cy="12" rx="8" ry="7.5"/>',
+  pattern: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/>',
 };
 
 // ID | EN switch; the screen showing it handles clicks on [data-lang] (app.setLang).
@@ -74,6 +82,18 @@ export const langToggle = (cls = '') =>
 
 export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[name] || ''}</svg>`;
+}
+
+// the phone's back button closes something on the screen (a cover, draw mode) instead of leaving it
+export function closeWatcher(onClose) {
+  if (!('CloseWatcher' in window)) return null;
+  try {
+    const w = new window.CloseWatcher();
+    w.onclose = onClose;
+    return w;
+  } catch {
+    return null;
+  }
 }
 
 // ---------- sideways-scrolling rows ----------
@@ -192,7 +212,7 @@ export function confirmSheet({ title, message, ok = t('common.yes'), cancel = t(
     let result = false;
     const s = openSheet({
       title,
-      body: `<p class="sheet-msg">${message}</p>
+      body: `${message ? `<p class="sheet-msg">${message}</p>` : ''}
         <div class="sheet-actions"><button class="btn ghost" data-a="no">${esc(cancel)}</button>
         <button class="btn ${danger ? 'danger' : 'primary'}" data-a="yes">${esc(ok)}</button></div>`,
       onClose: () => resolve(result),

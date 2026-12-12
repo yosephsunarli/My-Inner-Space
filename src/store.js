@@ -6,8 +6,8 @@
 //   entries  { id, bookId, date, title, mood, text, tags, people, fav, place, weather, words, hasImage, hasAudio, createdAt, updatedAt,
 //              dirty, deleted, driveId, syncedU }      (small: kept in memory for calendar/search/stats)
 //              tags = what the user put in the page's tag field (cleaned, see util.cleanTags)
-//   bodies   { id, content, bg, stickers }             (editor JSON incl. images + audio: loaded on demand;
-//              stickers: see util.cleanStickers)
+//   bodies   { id, content, bg, stickers, drawing }    (editor JSON incl. images + audio: loaded on demand;
+//              stickers: see util.cleanStickers; drawing: a sketchbook page's picture, see util.cleanDrawing)
 //   media    { id, blob, type, bytes, createdAt, driveId }   videos, kept apart from the page that shows
 //              them (a "video" node in the content names its media id; entries list them in meta.media)
 //   meta     key/value
@@ -17,7 +17,7 @@
 //              letters to the future self (see views/letters.js)
 // chapters and letters are small "lists": each syncs as one Drive file, merged item by item.
 import { openDB } from 'idb';
-import { uid, extractTags, cleanTags, countWords, cleanStickers, cleanPeople, cleanPerson, personKey } from './util.js';
+import { uid, extractTags, cleanTags, countWords, cleanStickers, cleanDrawing, cleanPeople, cleanPerson, personKey, TAG_MAX } from './util.js';
 import { DEFAULT_BG, BOOK_COLORS } from './backgrounds.js';
 import { DEFAULT_COVER } from './cover.js';
 import { t } from './i18n.js';
@@ -74,6 +74,7 @@ export function getBook(id) {
 // other book has yet
 export function newBookLook(kind, { bg } = {}) {
   if (kind === 'dream') return { color: '#2f3b55', cover: { pattern: 'bintang', photo: null, sticker: '🌙' }, bg: { type: 'preset', id: 'langit' } };
+  if (kind === 'sketch') return { color: '#d9c27a', cover: { pattern: 'polka', photo: null, sticker: '🎨' }, bg: { type: 'preset', id: 'krem' } };
   const used = new Set(liveBooks().map((b) => b.color));
   return { color: BOOK_COLORS.find((c) => !used.has(c)) || BOOK_COLORS[0], cover: { ...DEFAULT_COVER }, bg: bg || DEFAULT_BG };
 }
@@ -91,7 +92,7 @@ export async function createBook({ name, color, bg, cover, auto = false, kind })
     updatedAt: now,
     deleted: false,
   };
-  if (kind === 'dream') b.kind = 'dream';
+  if (kind === 'dream' || kind === 'sketch') b.kind = kind;
   await db.put('books', b);
   books.set(b.id, b);
   emit({ books: true });
@@ -162,8 +163,9 @@ export function mediaIn(content) {
 }
 
 // Save (create or replace) the entry for one book + date.
-export async function saveEntry(bookId, date, { title, mood, tags = [], content, text, bg, stickers, place, weather, people = [], fav = false }) {
+export async function saveEntry(bookId, date, { title, mood, tags = [], content, text, bg, stickers, drawing, place, weather, people = [], fav = false }) {
   const id = entryId(bookId, date);
+  const dr = cleanDrawing(drawing);
   const prev = entries.get(id);
   const now = Math.max(Date.now(), (prev?.updatedAt || 0) + 1);
   const meta = {
@@ -179,7 +181,8 @@ export async function saveEntry(bookId, date, { title, mood, tags = [], content,
     place: cleanPlace(place),
     weather: cleanWeather(weather),
     words: countWords(text),
-    hasImage: hasImageIn(content) || (stickers || []).some((x) => x?.v === 'photo'),
+    hasImage: hasImageIn(content) || (stickers || []).some((x) => x?.v === 'photo') || !!dr?.src,
+    drawn: !!dr?.src,
     hasAudio: hasAudioIn(content),
     media: mediaIn(content),
     createdAt: prev && !prev.deleted ? prev.createdAt : now,
@@ -191,7 +194,7 @@ export async function saveEntry(bookId, date, { title, mood, tags = [], content,
   };
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   tx.objectStore('entries').put(meta);
-  tx.objectStore('bodies').put({ id, content: content || null, bg: bg || null, stickers: cleanStickers(stickers) });
+  tx.objectStore('bodies').put({ id, content: content || null, bg: bg || null, stickers: cleanStickers(stickers), drawing: dr });
   await tx.done;
   entries.set(id, meta);
   const book = books.get(bookId);
@@ -219,6 +222,32 @@ export async function renamePerson(fromKey, toName) {
     tx.store.put(next);
     entries.set(e.id, next);
     n++;
+  }
+  await tx.done;
+  if (n) emit({ entry: '*' });
+  return n;
+}
+
+// puts one tag on some pages and takes it off others (a life chapter's pages); a page that already
+// has the most tags it can hold is left as it is. Returns how many pages changed.
+export async function tagEntries(tag, { add = [], remove = [] } = {}) {
+  const now = Date.now();
+  const tx = db.transaction('entries', 'readwrite');
+  let n = 0;
+  const put = (e, tags) => {
+    const next = { ...e, tags, updatedAt: Math.max(now, (e.updatedAt || 0) + 1), dirty: true };
+    tx.store.put(next);
+    entries.set(e.id, next);
+    n++;
+  };
+  for (const id of add) {
+    const e = entries.get(id);
+    const tags = e?.tags || [];
+    if (e && !e.deleted && !tags.includes(tag) && tags.length < TAG_MAX) put(e, [...tags, tag]);
+  }
+  for (const id of remove) {
+    const e = entries.get(id);
+    if (e && !e.deleted && (e.tags || []).includes(tag)) put(e, e.tags.filter((x) => x !== tag));
   }
   await tx.done;
   if (n) emit({ entry: '*' });
@@ -301,7 +330,7 @@ export async function exportAll() {
   for (const k of LIST_KEYS) out[k] = listItems(k).map(({ dirty, ...x }) => x);
   for (const e of allEntries()) {
     const body = await getBody(e.id);
-    out.entries.push({ meta: cleanMeta(e), body: { content: body?.content || null, bg: body?.bg || null, stickers: body?.stickers || [] } });
+    out.entries.push({ meta: cleanMeta(e), body: { content: body?.content || null, bg: body?.bg || null, stickers: body?.stickers || [], drawing: body?.drawing || null } });
   }
   out.media = [];
   for (const id of referencedMedia()) {
@@ -335,7 +364,7 @@ export async function importAll(data) {
     const cur = entries.get(meta.id);
     if (cur && !cur.deleted && cur.updatedAt >= meta.updatedAt) continue;
     const tags = meta.tags || extractTags(`${meta.title || ''}\n${meta.text || ''}`); // backups from before the tag field
-    await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, place: meta.place, weather: meta.weather, people: meta.people, fav: meta.fav });
+    await saveEntry(meta.bookId, meta.date, { title: meta.title, mood: meta.mood, tags, content: body?.content, text: meta.text, bg: body?.bg, stickers: body?.stickers, drawing: body?.drawing, place: meta.place, weather: meta.weather, people: meta.people, fav: meta.fav });
     ne++;
   }
   for (const k of LIST_KEYS) {
@@ -451,7 +480,8 @@ export const syncAdapter = {
       ...m,
       tags: m.tags || extractTags(`${m.title || ''}\n${m.text || ''}`),
       words: m.words ?? countWords(m.text),
-      hasImage: m.hasImage ?? (hasImageIn(payload.body?.content) || (payload.body?.stickers || []).some((x) => x?.v === 'photo')),
+      hasImage: m.hasImage ?? (hasImageIn(payload.body?.content) || (payload.body?.stickers || []).some((x) => x?.v === 'photo') || !!payload.body?.drawing?.src),
+      drawn: m.drawn ?? !!payload.body?.drawing?.src,
       hasAudio: m.hasAudio ?? hasAudioIn(payload.body?.content),
       media: m.media ?? mediaIn(payload.body?.content),
       place: cleanPlace(m.place),
@@ -465,7 +495,7 @@ export const syncAdapter = {
     };
     const tx = db.transaction(['entries', 'bodies'], 'readwrite');
     tx.objectStore('entries').put(meta);
-    tx.objectStore('bodies').put({ id: m.id, content: payload.body?.content || null, bg: payload.body?.bg || null, stickers: cleanStickers(payload.body?.stickers) });
+    tx.objectStore('bodies').put({ id: m.id, content: payload.body?.content || null, bg: payload.body?.bg || null, stickers: cleanStickers(payload.body?.stickers), drawing: cleanDrawing(payload.body?.drawing) });
     await tx.done;
     entries.set(m.id, meta);
     emit({ entry: m.id, remote: true });

@@ -1,9 +1,10 @@
 // Life chapters ("Bab hidup"): a named stretch of life (Kuliah, Kerja di Jakarta, Jadi orang tua).
-// A chapter is a month range; every page written in that range, in any book, belongs to it.
-// It also keeps its own short story and a few milestones. Chapters may overlap.
-import { h, esc, uid, todayStr, monthShort, formatShort, snippet, debounce } from '../util.js';
+// A chapter has a month range and its own tag (#kuliah, made from its name when it is created); the
+// pages carrying that tag, in any book, are the chapter; a page gets it in its own tag field, where
+// chapter tags wear their chapter's colour. It also keeps its own short story and a few milestones.
+import { h, esc, uid, todayStr, monthShort, formatShort, snippet, debounce, cleanTag } from '../util.js';
 import { t, locale } from '../i18n.js';
-import { listItems, getItem, saveItem, deleteItem, allEntries, getBody, getBook, onStoreChange } from '../store.js';
+import { listItems, getItem, saveItem, deleteItem, allEntries, getBody, getBook, onStoreChange, tagEntries } from '../store.js';
 import { applyCover, coverFaceHtml, spineHtml, inkFor, coverChoicesHtml, paintCoverChoices } from '../cover.js';
 import { BOOK_COLORS } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
@@ -44,15 +45,47 @@ function lengthLabel(ch) {
 }
 
 export const inChapter = (ch, date) => date.slice(0, 7) >= ch.start && date.slice(0, 7) <= (ch.end || thisMonth());
-export const pagesOf = (ch) => allEntries().filter((e) => inChapter(ch, e.date)).sort((a, b) => a.date.localeCompare(b.date));
+const hasTag = (e, tag) => !!tag && (e.tags || []).includes(tag);
+export const pagesOf = (ch) => allEntries().filter((e) => hasTag(e, ch.tag)).sort((a, b) => a.date.localeCompare(b.date));
+// the chapter a tag belongs to, and the colours its tag chips wear
+export const chapterOfTag = (tag) => listItems(K).find((ch) => ch.tag === tag) || null;
+export const chapterChipStyle = (ch) => `--cc:${ch.color || BOOK_COLORS[5]};--ct:${inkFor(ch.color || BOOK_COLORS[5])}`;
+
+// a chapter's own tag, from its name: "Kerja di Jakarta" → kerja-di-jakarta (another chapter has it → -2)
+function newChapterTag(title) {
+  const base = cleanTag(title) || 'bab';
+  const taken = new Set(listItems(K).map((c) => c.tag));
+  let tag = base;
+  for (let i = 2; taken.has(tag); i++) tag = `${base.slice(0, 27)}-${i}`;
+  return tag;
+}
+
+// chapters from before tags (v0.12) took every page in their months; they get their tag, and those
+// pages get it too, so nothing leaves them. Runs at start and when chapters arrive from another device.
+let tagging = null;
+async function tagEachOldChapter() {
+  for (const ch of chapterList()) {
+    if (ch.tag) continue;
+    const tag = newChapterTag(ch.title);
+    await tagEntries(tag, { add: allEntries().filter((e) => inChapter(ch, e.date)).map((e) => e.id) });
+    await saveItem(K, { id: ch.id, tag });
+  }
+}
+export function tagOldChapters() {
+  // one run at a time; cleared only after it is stored, so a later call starts a fresh run
+  if (!tagging) tagging = tagEachOldChapter().finally(() => (tagging = null));
+  return tagging;
+}
 
 // all image sources in a page's editor JSON
 // every photo on a page: the photos pinned on it (what the photo button, paste and drop add) and,
 // from older pages, pictures inside the text
+// a page's pictures: a sketchbook page's drawing first, then the photos on it
 export function photosOf(body) {
   const pinned = (body?.stickers || []).filter((x) => x?.v === 'photo' && x.src).map((x) => x.src);
-  return [...pinned, ...imagesIn(body?.content)];
+  return [...(body?.drawing?.src ? [body.drawing.src] : []), ...pinned, ...imagesIn(body?.content)];
 }
+export const isDrawing = (body, src) => !!src && body?.drawing?.src === src;
 export function imagesIn(content, out = []) {
   if (!content || typeof content !== 'object') return out;
   if (content.type === 'image' && content.attrs?.src) out.push(content.attrs.src);
@@ -176,7 +209,7 @@ export function chapterSheet(id = null) {
       const title = d.title.trim();
       if (!title) return;
       if (d.end && d.end < d.start) return toast(t('ch.badRange'));
-      result = await saveItem(K, { ...(cur ? { id: cur.id } : { story: '', milestones: [] }), title, start: d.start, end: d.end, color: d.color, cover: d.cover });
+      result = await saveItem(K, { ...(cur ? { id: cur.id } : { story: '', milestones: [], tag: newChapterTag(title) }), title, start: d.start, end: d.end, color: d.color, cover: d.cover });
       s.close();
     });
     // no focus on the name: on a phone the keyboard would cover the cover choices (same as a new book)
@@ -254,6 +287,7 @@ export function renderChapter(root, app, id) {
           <h1 class="ch-name">${esc(ch.title)}</h1>
           <div class="ch-when">${esc(rangeLabel(ch))}</div>
           <div class="ch-len">${esc(lengthLabel(ch))}</div>
+          ${ch.tag ? `<div class="ch-hashtag"><span class="tag is-ch" style="${chapterChipStyle(ch)}">${icon('layers')}#${esc(ch.tag)}</span></div>` : ''}
         </div>
       </div>
       <div class="tiles">
@@ -319,7 +353,7 @@ export function renderChapter(root, app, id) {
       const body = await getBody(e.id);
       if (!alive || run !== photoRun) return;
       for (const src of photosOf(body)) {
-        const b = h(`<button class="ch-photo" data-book="${e.bookId}" data-date="${e.date}" aria-label="${esc(formatShort(e.date))}"><img alt="" loading="lazy"></button>`);
+        const b = h(`<button class="ch-photo ${isDrawing(body, src) ? 'is-drawing' : ''}" data-book="${e.bookId}" data-date="${e.date}" aria-label="${esc(formatShort(e.date))}"><img alt="" loading="lazy"></button>`);
         b.querySelector('img').src = src;
         box.appendChild(b);
         block.hidden = false;

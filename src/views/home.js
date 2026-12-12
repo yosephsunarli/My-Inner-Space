@@ -30,7 +30,7 @@ export function renderHome(root, app) {
       const cls = ['cell', ds === today && 'today', e && 'has', ds > today && 'future', new Date(y, m0, d).getDay() === 0 && 'sun'].filter(Boolean).join(' ');
       const label = `${d} ${monthName(m0)}${e ? `, ${e.title || t('home.hasNote')}${mood ? ', ' + t('home.moodIs', mood.label) : ''}${e.fav ? ', ' + t('fav.is') : ''}` : ''}`;
       cells += `<button class="${cls}" data-date="${ds}" ${ds > today ? 'disabled' : ''} aria-label="${esc(label)}">
-        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon('pen', 'cpen') : ''}${e?.fav ? icon('star', 'cfav') : ''}</button>`;
+        <span class="cd">${d}</span>${mood ? `<span class="cm">${mood.emoji}</span>` : e ? icon(e.drawn ? 'brush' : 'pen', 'cpen') : ''}${e?.fav ? icon('star', 'cfav') : ''}</button>`;
     }
 
     // streak counts days with a page in any book
@@ -85,7 +85,7 @@ export function renderHome(root, app) {
       }
       </div>
 
-      <button class="fab" data-date="${today}">${icon('pen')}<span>${book.kind === 'dream' ? t('dream.write') : todayEntry ? t('home.continueToday') : t('home.writeToday')}</span></button>`;
+      <button class="fab" data-date="${today}">${icon(book.kind === 'sketch' ? 'brush' : 'pen')}<span>${book.kind === 'dream' ? t('dream.write') : book.kind === 'sketch' ? t(todayEntry ? 'sk.keepDrawing' : 'sk.drawToday') : todayEntry ? t('home.continueToday') : t('home.writeToday')}</span></button>`;
   }
 
   function memoryCard(label, e) {
@@ -99,7 +99,7 @@ export function renderHome(root, app) {
   function entryCard(e) {
     const d = parseDate(e.date);
     const mood = moodOf(e.mood);
-    const media = (e.hasImage ? icon('image', 'ec-img') : '') + (e.hasAudio ? icon('wave', 'ec-img') : '') + (e.media?.length ? icon('video', 'ec-img') : '');
+    const media = (e.drawn ? icon('brush', 'ec-img') : e.hasImage ? icon('image', 'ec-img') : '') + (e.hasAudio ? icon('wave', 'ec-img') : '') + (e.media?.length ? icon('video', 'ec-img') : '');
     return `<div class="entry-card">
       <button class="ec-star${e.fav ? ' on' : ''}" data-fav="${e.id}" aria-pressed="${!!e.fav}" aria-label="${esc(t(e.fav ? 'fav.remove' : 'fav.add'))}">${icon('star')}</button>
       <button class="ec-open" data-date="${e.date}">

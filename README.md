@@ -47,6 +47,9 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   (SVG di CSS, tanpa file): Senja, Laut, Pantai, Gunung, Bukit hijau, Pelangi, Konfeti, Warna-warni
 - Banyak buku diari, dipajang di **rak buku kayu**: ketuk buku → keluar dari rak & muter nunjukin
   sampulnya → "Buka buku" → sampul kebuka dan masuk ke kalender buku itu
+- Menu nama buku di kiri atas ("Buku & bab"): semua buku plus Bab hidup, masing-masing dengan tanda jenisnya
+  (Diari / Buku mimpi / Buku gambar / Bab); pilih buku → ganti buku, pilih bab → buka halaman bab (selama halaman bab kebuka,
+  nama di kiri atas jadi nama bab itu)
 - Sampul bisa diatur: 14 warna + warna bebas, 9 motif (linen, polos, kulit, polkadot, garis miring,
   kotak-kotak, bunga, bintang, marmer) atau foto sendiri, plus stiker emoji; tiap buku juga punya
   latar halaman bawaan sendiri
@@ -86,14 +89,26 @@ disinkron ke **folder tersembunyi di Google Drive milik sendiri** (tidak ada ser
   sampul buku di rak ketutup dulu. Riwayat browser dijaga pendek: layar pertama → tab lain → halaman
 - Tutorial singkat sekali per halaman (Kalender, Rak, Cari, Mood, Atur, halaman nulis) pas pertama dibuka:
   sorotan ke tombol utama, 1–4 langkah, bisa dilewati. Atur → "Lihat tutorial lagi" buat munculin ulang
-- **Buku mimpi**: "Buku baru" itu satu lembar: jenis (Diari/Mimpi), nama, dan semua pilihan sampul + latar kertas,
+- **Buku mimpi**: "Buku baru" itu satu lembar: jenis (Diari/Mimpi/Gambar), nama, dan semua pilihan sampul + latar kertas,
   tombol Bikin nempel di bawah; bukunya baru dibuat pas Bikin ditekan. Buku mimpi langsung bersampul malam (biru tua,
   bintang, 🌙, kertas langit), pertanyaannya soal mimpi, tag siap pakai (mimpi-buruk, lucid, berulang, terbang,
   jatuh, dikejar, aneh), mood-nya "Pas bangun", tombol suara & audio di depan toolbar, tombolnya "Catat mimpi".
   Tahan ikon app (setelah di-install) → shortcut **Catat mimpi** (buka halaman hari ini di buku mimpi, dibikin
   kalau belum ada) dan **Tulis hari ini**
-- **Bab hidup** (rak sendiri di lemari, berdiri kayak buku dengan stiker tahun mulainya; kalau penuh nyambung ke rak berikutnya): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
-  sampul dengan pilihan yang sama persis kayak sampul buku (warna + warna lain, motif atau foto, stiker). Semua halaman di rentang itu (dari buku mana pun) otomatis masuk: jumlah halaman &
+- **Buku gambar** (jenis buku ketiga, sampul kuning polkadot 🎨, kertas krem): tiap halaman punya kertas gambar di atas
+  dan tulisan singkat di bawahnya; tanggal, mood, judul, tag, orang, stiker, foto tetap sama kayak diari. Ketuk
+  kertasnya / tombol **Gambar** → mode gambar: toolbar ganti jadi alat gambar (pena, kuas — tebal-tipis ikut tekanan
+  stylus, kalau pakai jari ikut kecepatan —, stabilo transparan, penghapus, ember cat, garis, kotak, lingkaran),
+  12 warna + warna lain, 3 ukuran, undo/redo (Ctrl+Z / Ctrl+Shift+Z), hapus semua, latar kertas gambar per halaman
+  (polos / garis / titik / kotak), **Panjangkan kertas** (nambah ke bawah, sampai 4× tinggi awal). Satu jari gambar,
+  dua jari geser halaman; **Selesai**, Esc, atau tombol back HP keluar dari mode gambar. Gambarnya disimpan sebagai
+  satu gambar (webp, 1200 px lebar, latar tembus pandang) di halaman itu dan ikut sync/backup; muncul juga di foto
+  Bab hidup dan rekap tahunan. Hari yang ada gambarnya ditandai kuas di kalender
+- **Bab hidup** (rak sendiri di lemari, berdiri kayak buku dengan stiker tahun mulainya; diketuk keluar dari rak dan dibuka kayak buku; kalau penuh nyambung ke rak berikutnya): babak hidup dengan nama, bulan mulai–selesai (atau "masih berjalan"),
+  sampul dengan pilihan yang sama persis kayak sampul buku (warna + warna lain, motif atau foto, stiker). Tiap bab punya tag sendiri dari namanya (Bab "Kuliah" → #kuliah, bentrok → #kuliah-2);
+  halaman bertag itu (dari buku mana pun) yang masuk. Tag-nya ditambah dari kolom tag di tiap halaman: tag bab pakai warna sampul
+  bab-nya + ikon bab, dan tag bab yang periodenya pas muncul paling atas di saran. Bab dari sebelum v0.12.4 otomatis dapat tag-nya dan halaman di
+  periodenya ikut dikasih tag, jadi isinya nggak berubah. Isi bab: jumlah halaman &
   kata, mood paling sering, foto-fotonya, daftar halamannya. Plus cerita bab dan momen penting (garis waktu).
   Bab boleh tumpang tindih
 - **Surat ke masa depan** (rak paling bawah di lemari: tumpukan amplop bersegel + catatan kecil): tulis surat, pilih dibuka 1 bulan / 6 bulan / 1 tahun / 5 tahun /

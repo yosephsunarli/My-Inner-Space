@@ -193,6 +193,23 @@ export function cleanStickers(list) {
     });
 }
 
+// The drawing on a sketchbook page: { w, h, bg, src }. w is always SK_W; the picture grows downwards
+// in SK_STEP steps up to SK_HMAX. bg is the pattern behind it; src is the picture (webp or png).
+export const SK_W = 1200;
+export const SK_H0 = 1500;
+export const SK_STEP = 750;
+export const SK_HMAX = 6000;
+export const SKETCH_BGS = ['plain', 'lines', 'dots', 'grid'];
+export const SKETCH_MAX_CHARS = 8_000_000;
+export function cleanDrawing(d) {
+  if (!d || typeof d !== 'object') return null;
+  const src = typeof d.src === 'string' && d.src.startsWith('data:image/') && d.src.length <= SKETCH_MAX_CHARS ? d.src : null;
+  const h = Number.isFinite(d.h) ? Math.min(SK_HMAX, Math.max(SK_H0, Math.round(d.h))) : SK_H0;
+  const bg = SKETCH_BGS.includes(d.bg) ? d.bg : 'plain';
+  if (!src && h === SK_H0 && bg === 'plain') return null;
+  return { w: SK_W, h, bg, src };
+}
+
 export function countWords(text) {
   const m = (text || '').trim().match(/\S+/g);
   return m ? m.length : 0;

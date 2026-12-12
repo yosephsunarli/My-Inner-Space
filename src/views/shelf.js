@@ -2,11 +2,11 @@
 // cover, and "Buka buku" swings the cover open into that book's calendar.
 import { h, esc, debounce, formatShort } from '../util.js';
 import { t } from '../i18n.js';
-import { liveBooks, getBook, getBook as getStoredBook, createBook, updateBook, deleteBook, entriesOfBook, onStoreChange, newBookLook } from '../store.js';
+import { liveBooks, getBook, getBook as getStoredBook, createBook, updateBook, deleteBook, entriesOfBook, onStoreChange, newBookLook, getItem } from '../store.js';
 import { applyCover, coverFaceHtml, spineHtml, spineHeight, coverOf, coverChoicesHtml, paintCoverChoices } from '../cover.js';
 import { PRESETS, applyBg } from '../backgrounds.js';
 import { compressImage, pickFile } from '../image.js';
-import { icon, openSheet, confirmSheet, toast } from '../ui.js';
+import { icon, openSheet, confirmSheet, toast, closeWatcher } from '../ui.js';
 import { chapterList, chapterBook, chapterSpineHtml, paintChapterCovers, chapterSheet } from './chapter.js';
 import { letterShelfHtml } from './letters.js';
 
@@ -121,9 +121,14 @@ export function renderShelf(root, app) {
   }
 
   // ---------------- cover stage ----------------
-  function openStage(id, spineEl, { thenEdit = false } = {}) {
+  // a book or a life chapter comes off the shelf the same way; a chapter opens into its own page
+  const lookOf = (kind, id) => {
+    if (kind !== 'chapter') return getBook(id);
+    const ch = getItem('chapters', id);
+    return ch && { ...chapterBook(ch), bg: getBook(app.bookId)?.bg };
+  };
+  function openStage(id, spineEl, { thenEdit = false, kind = 'book' } = {}) {
     if (stage) return;
-    const b = getBook(id);
     const r = spineEl.getBoundingClientRect();
     const el = h(`<div class="stage" role="dialog" aria-modal="true" aria-label="${esc(t('shelf.cover'))}">
       <div class="stage-dim" data-a="close"></div>
@@ -132,7 +137,7 @@ export function renderShelf(root, app) {
         <h2 class="st-name"></h2>
         <div class="st-actions">
           <button class="btn ghost" data-a="edit">${icon('palette')} ${esc(t('shelf.editCover'))}</button>
-          <button class="btn primary" data-a="open">${icon('book')} ${esc(t('shelf.open'))}</button>
+          <button class="btn primary" data-a="open">${icon('book')} ${esc(t(kind === 'chapter' ? 'ch.open' : 'shelf.open'))}</button>
         </div>
       </div>
       <button class="icon-btn st-close" data-a="close" aria-label="${esc(t('common.close'))}">${icon('close')}</button>
@@ -141,7 +146,7 @@ export function renderShelf(root, app) {
     const b3d = el.querySelector('.b3d');
     const holder = el.querySelector('.stage-book');
     const paint = () => {
-      const bk = getBook(id);
+      const bk = lookOf(kind, id);
       if (!bk) return closeStage(true);
       paintBook(b3d, bk);
       el.querySelector('.st-name').textContent = bk.name;
@@ -162,7 +167,7 @@ export function renderShelf(root, app) {
       lift: `translate(${dx}px, ${dy - 22}px) scale(${k * 1.1}) rotateY(90deg) rotateX(0deg)`,
       end: `translate(0px, 0px) scale(${s}) rotateY(16deg) rotateX(3deg)`,
     };
-    stage = { el, b3d, id, spineEl, pose, s, paint, detached: false, watcher: closeWatcher(() => closeStage()) };
+    stage = { el, b3d, id, kind, spineEl, pose, s, paint, detached: false, watcher: closeWatcher(() => closeStage()) };
     spineEl.style.visibility = 'hidden';
     document.addEventListener('keydown', onKey);
 
@@ -211,14 +216,15 @@ export function renderShelf(root, app) {
   async function openBook() {
     if (!stage) return;
     const st = stage;
-    const { el, b3d, s, id } = st;
-    st.detached = true; // survives the route change, fades out over the calendar
+    const { el, b3d, s, id, kind } = st;
+    st.detached = true; // survives the route change, fades out over the calendar (or the chapter)
     st.watcher?.destroy();
     document.removeEventListener('keydown', onKey);
-    app.setBook(id);
+    const to = kind === 'chapter' ? `#/bab/${id}` : '#/';
+    if (kind !== 'chapter') app.setBook(id);
     if (calm()) {
       el.remove();
-      return app.go('#/');
+      return app.go(to);
     }
     const so = Math.min(s, (window.innerWidth - 28) / (2 * W));
     el.classList.remove('idle');
@@ -231,7 +237,7 @@ export function renderShelf(root, app) {
     el.classList.add('zoom');
     await wait(460);
     stage = null;
-    app.go('#/');
+    app.go(to);
     await wait(60);
     el.classList.add('gone');
     await wait(320);
@@ -247,13 +253,15 @@ export function renderShelf(root, app) {
     const sp = e.target.closest('[data-book]');
     if (sp) return openStage(sp.dataset.book, sp);
     const ch = e.target.closest('[data-chapter]');
-    if (ch) return app.go(`#/bab/${ch.dataset.chapter}`);
+    if (ch) return openStage(ch.dataset.chapter, ch, { kind: 'chapter' });
     if (e.target.closest('[data-act=letters]')) return app.go('#/surat');
     if (e.target.closest('[data-act=newChapter]')) {
       const c = await chapterSheet();
       if (!c) return;
       app.sync.soon();
-      return app.go(`#/bab/${c.id}`);
+      draw();
+      const spine = inner.querySelector(`[data-chapter="${c.id}"]`);
+      return spine ? openStage(c.id, spine, { kind: 'chapter' }) : app.go(`#/bab/${c.id}`);
     }
     if (e.target.closest('[data-act=new]')) {
       const b = await newBookEditor(app);
@@ -268,8 +276,14 @@ export function renderShelf(root, app) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'close') closeStage();
     if (a === 'open' && stage.el.classList.contains('idle')) openBook();
-    if (a === 'edit') openBookEditor(app, stage.id);
+    if (a === 'edit') stage.kind === 'chapter' ? editChapter(stage.id) : openBookEditor(app, stage.id);
   };
+  async function editChapter(id) {
+    const r = await chapterSheet(id);
+    if (!r) return;
+    app.sync.soon();
+    if (r.deleted) toast(t('ch.deleted')); // the stage closes itself when the chapter is gone
+  }
   document.addEventListener('click', onStage);
 
   const unsub = onStoreChange((d) => {
@@ -295,19 +309,12 @@ export function renderShelf(root, app) {
   };
 }
 
-// the phone's back button closes the cover instead of leaving the screen
-function closeWatcher(onClose) {
-  if (!('CloseWatcher' in window)) return null;
-  try {
-    const w = new window.CloseWatcher();
-    w.onclose = onClose;
-    return w;
-  } catch {
-    return null;
-  }
-}
-
 // ---------------- cover + book editor (also used from Atur) ----------------
+const KINDS = [
+  ['diary', '', 'book.kindDiary'],
+  ['dream', '🌙', 'book.kindDream'],
+  ['sketch', '🎨', 'book.kindSketch'],
+];
 // a new book: kind (diary or dreams), name and cover in one sheet; resolves the new book or null
 export function newBookEditor(app) {
   return new Promise((resolve) => {
@@ -362,7 +369,7 @@ export function openBookEditor(app, id, { showOpen = false, draft = null, onDone
       ${
         isNew
           ? `<div class="field"><span>${esc(t('book.kind'))}</span><div class="seg" data-kind>
-        <button class="${b.kind !== 'dream' ? 'on' : ''}" data-kind-v="diary">${esc(t('book.kindDiary'))}</button><button class="${b.kind === 'dream' ? 'on' : ''}" data-kind-v="dream">🌙 ${esc(t('book.kindDream'))}</button></div></div>`
+        ${KINDS.map(([k, e, key]) => `<button class="${(b.kind || 'diary') === k ? 'on' : ''}" data-kind-v="${k}">${e ? `${e} ` : ''}${esc(t(key))}</button>`).join('')}</div></div>`
           : ''
       }
       ${showOpen ? `<button class="btn primary wide" data-a="open">${icon('book')} ${esc(t('ce.openThis'))}</button>` : ''}
@@ -407,9 +414,10 @@ export function openBookEditor(app, id, { showOpen = false, draft = null, onDone
     const at = (sel) => e.target.closest(sel);
     const kv = at('[data-kind-v]')?.dataset.kindV;
     if (isNew && kv && kv !== (draft.kind || 'diary')) {
-      // the other kind's look; a dream book gets its name ready, anything typed stays
-      const name = draft.name === t('book.dream') ? '' : draft.name;
-      Object.assign(draft, { kind: kv, ...newBookLook(kv, { bg: getStoredBook(app.bookId)?.bg }), name: kv === 'dream' && !name ? t('book.dream') : name });
+      // the other kind's look; a dream book or a sketchbook gets its name ready, anything typed stays
+      const ready = { dream: t('book.dream'), sketch: t('book.sketch') };
+      const name = Object.values(ready).includes(draft.name) ? '' : draft.name;
+      Object.assign(draft, { kind: kv, ...newBookLook(kv, { bg: getStoredBook(app.bookId)?.bg }), name: name || ready[kv] || '' });
       return paint();
     }
     if (a0 === 'create') {
@@ -419,7 +427,7 @@ export function openBookEditor(app, id, { showOpen = false, draft = null, onDone
         input.focus();
         return input.reportValidity();
       }
-      created = await createBook({ name, kind: draft.kind === 'dream' ? 'dream' : undefined, color: draft.color, cover: draft.cover, bg: draft.bg });
+      created = await createBook({ name, kind: draft.kind === 'diary' ? undefined : draft.kind, color: draft.color, cover: draft.cover, bg: draft.bg });
       app.sync.soon();
       return s.close();
     }

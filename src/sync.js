@@ -33,7 +33,7 @@ const MEDIA_KEEP_MS = 7 * 86400000;
 
 function entryPayload(meta, body) {
   const { dirty, deleted, driveId, syncedU, ...m } = meta;
-  return { v: 1, meta: m, body: { content: body?.content ?? null, bg: body?.bg ?? null, stickers: body?.stickers ?? [] } };
+  return { v: 1, meta: m, body: { content: body?.content ?? null, bg: body?.bg ?? null, stickers: body?.stickers ?? [], drawing: body?.drawing ?? null } };
 }
 
 export function mergeBooks(local, remote) {
