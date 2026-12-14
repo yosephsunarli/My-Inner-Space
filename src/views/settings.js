@@ -9,6 +9,7 @@ import { showPinPad } from '../lock.js';
 import { pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast } from '../ui.js';
 import { resetTours } from '../tour.js';
+import { isPlayApp } from '../install.js';
 import { canInstall, onInstallChange } from '../install.js';
 
 export function renderSettings(root, app) {
@@ -106,7 +107,7 @@ export function renderSettings(root, app) {
       </section>
 
       <p class="about">${t('set.about', __APP_VERSION__)}</p>
-      <a class="btn kofi" href="https://ko-fi.com/Q8U62AZYPA" target="_blank" rel="noopener">${icon('coffee')} ${esc(t('set.kofi'))}</a>
+      ${isPlayApp() ? '' : `<a class="btn kofi" href="https://ko-fi.com/Q8U62AZYPA" target="_blank" rel="noopener">${icon('coffee')} ${esc(t('set.kofi'))}</a>`}
       <button class="about-btn" data-act="tour">${esc(t('tour.again'))}</button>
       <button class="about-btn wide-only" data-act="keys">${esc(t('kb.title'))}</button>`;
     if (unsub) unsub();

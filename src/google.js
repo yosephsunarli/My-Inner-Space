@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { isPlayApp } from './install.js';
 // Google sign-in with Google Identity Services.
 // Two ways, picked when signing in:
 //   - with the sign-in helper (Netlify Function /api/google-token, which knows the client secret):
@@ -185,8 +186,9 @@ function startPageSignIn({ hint, sameWindowOk }) {
   const params = { client_id: CLIENT_ID, redirect_uri: location.origin + AUTH_PAGE, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state };
   if (hint) params.login_hint = hint;
   const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(params);
-  // an iPhone home-screen app opens new windows in Safari, which can't hand the code back: use this window
-  const win = navigator.standalone === true ? null : window.open(url, 'lembar-google');
+  // an iPhone home-screen app opens new windows in Safari, which can't hand the code back, and the Play Store
+  // app would put Google's page in a second tab: both use this window
+  const win = navigator.standalone === true || isPlayApp() ? null : window.open(url, 'lembar-google');
   if (!win) {
     if (!sameWindowOk) {
       localStorage.removeItem(PENDING_KEY);

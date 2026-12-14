@@ -4,7 +4,23 @@ let deferred = null; // the browser's install prompt, kept for our button
 const subs = new Set();
 const emit = (what) => subs.forEach((fn) => fn(what));
 
+// Opened as the Play Store app (a Trusted Web Activity): Chrome names the app in the referrer of the
+// first page only, so this tab keeps the answer for later pages (the sign-in comes back through a reload).
+export const PLAY_PACKAGE = 'app.myinnerspace.diary';
+const PLAY_KEY = 'lembar.playApp';
+try {
+  if (document.referrer.startsWith('android-app://' + PLAY_PACKAGE)) sessionStorage.setItem(PLAY_KEY, '1');
+} catch {}
+export const isPlayApp = () => {
+  try {
+    return sessionStorage.getItem(PLAY_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
 export const isInstalled = () =>
+  isPlayApp() ||
   window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
