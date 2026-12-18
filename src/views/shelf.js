@@ -9,13 +9,13 @@ import { compressImage, pickFile } from '../image.js';
 import { icon, openSheet, confirmSheet, toast, closeWatcher, calm } from '../ui.js';
 import { chapterList, chapterBook, chapterSpineHtml, paintChapterCovers, chapterSheet } from './chapter.js';
 import { letterShelfHtml } from './letters.js';
-
+import { decoPanel } from './shelfdeco.js';
+import { shelfLook, applyWood, chosenOrnaments, readyOrnament, fitOrnaments, ornamentHtml, ornamentWidth, isHanging } from '../shelflook.js';
 
 const W = 220; // 3D book size in px
 const H = 300;
 const D = 64;
 const GAP = 3;
-const DECOR = ['🪴', 'stack', '🕯️', '🧸', 'stack2', '⏰', '🌵'];
 const K_MIN = 0.7; // how small the books may get so the bookcase fits on a short screen
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,19 +53,23 @@ function paintBook(el, b) {
 
 export function renderShelf(root, app) {
   const view = h(`<div class="view shelf-view">
-    <h1 class="page-title">${esc(t('shelf.title'))}</h1>
+    <div class="shelf-head"><h1 class="page-title">${esc(t('shelf.title'))}</h1>
+      <button class="btn ghost deco-btn" data-act="deco">${icon('brush')} ${esc(t('deco.btn'))}</button></div>
     <div class="bookcase"><div class="bookcase-inner"></div></div>
   </div>`);
   root.appendChild(view);
   const inner = view.querySelector('.bookcase-inner');
   let stage = null; // the open "look at the cover" overlay
+  let deco = null; // the open "decorate" panel
+  let shelves = {}; // what stands on each shelf now: { b0: { items, cap } }, for the panel
 
-  // fills shelves left to right; a new shelf starts when the next spine does not fit
-  function pack(items, width) {
+  // fills shelves left to right; a new shelf starts when the next spine does not fit. roomFor(i) is
+  // the width the books get on shelf i (what the user put there keeps its place)
+  function pack(items, roomFor) {
     const rows = [[]];
     let used = 0;
     for (const it of items) {
-      if (used + it.w > width && rows[rows.length - 1].length) {
+      if (used + it.w > roomFor(rows.length - 1) && rows[rows.length - 1].length) {
         rows.push([]);
         used = 0;
       }
@@ -73,11 +77,6 @@ export function renderShelf(root, app) {
       used += it.w + GAP;
     }
     return rows;
-  }
-  // a little ornament where a shelf has room left
-  function decorHtml(d, free) {
-    if (!d || free < 70) return '';
-    return d.startsWith('stack') ? `<span class="decor stack ${d}" aria-hidden="true"><i></i><i></i><i></i></span>` : `<span class="decor" aria-hidden="true">${d}</span>`;
   }
 
   // On a short screen the books and shelves get smaller (k, not below K_MIN) so the whole bookcase
@@ -111,8 +110,19 @@ export function renderShelf(root, app) {
     }
   }
   function build(k) {
+    const look = shelfLook();
+    applyWood(bookcase, look);
     bookcase.style.setProperty('--k', k);
     const width = Math.max(240, inner.clientWidth - 16);
+    // ornaments may take half a shelf; next to the letters, what their pile and note leave
+    const capOf = (row) => (row === 'lt' ? Math.max(ornamentWidth('foto', k), width - 200) : width / 2);
+    const picked = (row) => {
+      const list = chosenOrnaments(look, row);
+      return list && fitOrnaments(list, capOf(row), k);
+    };
+    const widthOf = (list) => list.reduce((n, x) => n + ornamentWidth(x, k), 0);
+    const roomFor = (kind) => (i) => width - widthOf(picked(kind + i) || []);
+    shelves = {};
     // shorter books are a little thinner too (not as much, so their names still fit)
     const size = (b, min, max) => {
       const full = spineHeight(b, min, max);
@@ -139,17 +149,32 @@ export function renderShelf(root, app) {
     chapters.push(addSlot('newChapter', t('ch.new'), t('ch.new')));
 
     // the books' shelves, then the life chapters' and the letters' shelves, each of those with a brass tag
-    const shelf = (row, decor, cls = '') => `<div class="shelf-row ${cls}">${row.map((it) => it.html).join('')}${decorHtml(decor, width - row.reduce((n, it) => n + it.w + GAP, 0))}</div>`;
+    // a shelf the user never touched has its ready-made ornament, if there is room
+    const ornaments = (row, free) => {
+      const ready = readyOrnament(row);
+      const items = picked(row) || (ready && ornamentWidth(ready, k) + 6 <= free ? [ready] : []);
+      shelves[row] = { items, cap: capOf(row), k };
+      const standing = items.filter((x) => !isHanging(x));
+      return {
+        hanging: items.filter(isHanging).map((x) => ornamentHtml(x, look)).join(''), // behind the books
+        standing: standing.length ? `<button class="decor" data-act="deco" aria-label="${esc(t('deco.title'))}">${standing.map((x) => ornamentHtml(x, look, k)).join('')}</button>` : '',
+      };
+    };
+    const shelf = (row, key, cls = '') => {
+      const o = ornaments(key, width - row.reduce((n, it) => n + it.w + GAP, 0));
+      return `<div class="shelf-row ${cls}" data-row="${key}">${o.hanging}${row.map((it) => it.html).join('')}${o.standing}</div>`;
+    };
     const plank = (ic, key) => `<div class="plank">${key ? `<span class="plank-tag">${icon(ic)}${esc(t(key))}</span>` : ''}</div>`;
-    const bookRows = pack(books, width);
-    const chRows = pack(chapters, width);
+    const bookRows = pack(books, roomFor('b'));
+    const chRows = pack(chapters, roomFor('c'));
     const lastCh = chRows.length - 1;
     inner.innerHTML =
-      bookRows.map((row, i) => shelf(row, DECOR[i % DECOR.length]) + plank()).join('') +
-      chRows.map((row, i) => shelf(row, '', 'ch-shelf') + (i === lastCh ? plank('layers', 'ch.title') : plank())).join('') +
-      `<div class="shelf-row lt-shelf">${letterShelfHtml()}<span class="decor" aria-hidden="true">🖼️</span></div>${plank('mail', 'lt.title')}`;
+      bookRows.map((row, i) => shelf(row, 'b' + i) + plank()).join('') +
+      chRows.map((row, i) => shelf(row, 'c' + i, 'ch-shelf') + (i === lastCh ? plank('layers', 'ch.title') : plank())).join('') +
+      shelf([{ w: 200, html: letterShelfHtml() }], 'lt', 'lt-shelf') + plank('mail', 'lt.title');
     for (const b of liveBooks()) applyCover(inner.querySelector(`[data-book="${b.id}"]`), b);
     paintChapterCovers(inner);
+    deco?.sync();
   }
 
   // ---------------- cover stage ----------------
@@ -334,8 +359,23 @@ export function renderShelf(root, app) {
     finish();
   }
 
+  // ---------------- decorating: the panel at the bottom, the bookcase live above it ----------------
+  function openDeco(row) {
+    deco = decoPanel({
+      app,
+      view,
+      row,
+      shelf: (key) => shelves[key],
+      rowEl: (key) => inner.querySelector(`[data-row="${key}"]`),
+      onClose: () => (deco = null),
+    });
+  }
+
   // ---------------- events ----------------
   view.addEventListener('click', async (e) => {
+    const row = e.target.closest('.shelf-row')?.dataset.row;
+    if (deco) return row && deco.select(row); // decorating: a tap picks the shelf, the books stay shut
+    if (e.target.closest('[data-act=deco]')) return openDeco(row);
     const sp = e.target.closest('[data-book]');
     if (sp) return openStage(sp.dataset.book, sp);
     const ch = e.target.closest('[data-chapter]');
@@ -403,6 +443,7 @@ export function renderShelf(root, app) {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('click', onStage);
       document.removeEventListener('keydown', onKey);
+      deco?.close(true);
       stage?.watcher?.destroy();
       if (stage && !stage.detached) stage.el.remove();
       stage = null;

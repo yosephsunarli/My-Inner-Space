@@ -1046,26 +1046,61 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 }
 
 /* ================= bookshelf ================= */
-.shelf-view .page-title { margin-bottom: 12px; }
-.bookcase {
-  --wood: #9a6a43; --wood-d: #7b5133; --back: #6a4329; --back-2: #5f3b23; --plank-1: #b98553; --plank-2: #8d5d38;
-  padding: 10px 10px 4px; border-radius: 10px;
-  background: var(--wood); box-shadow: var(--shadow-lift), inset 0 0 0 2px rgba(0, 0, 0, 0.08);
+.shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.shelf-head .page-title { margin-bottom: 0; }
+.deco-btn { min-height: 38px; padding: 0 14px 0 11px; border-radius: 999px; font-size: 0.9rem; }
+.deco-btn .ic { width: 17px; height: 17px; }
+.shelf-view.decorating .deco-btn { visibility: hidden; }
+
+/* what the bookcase is made of: shelflook.js sets the --w-* colours and the wd-* kind on the bookcase
+   and on the swatches that stand for it; in the dark every material gets darker by itself */
+.wd {
+  --wood: var(--w-frame); --wood-d: var(--w-edge); --back: var(--w-back); --back-2: var(--w-back2); --plank-1: var(--w-top); --plank-2: var(--w-front);
+  --on-back: var(--w-on); --sh: var(--w-sh);
+  --grain-h: none; --grain-v: none;
+  --backing: repeating-linear-gradient(90deg, var(--back) 0 46px, var(--back-2) 46px 48px, var(--back) 48px 93px, rgba(0, 0, 0, 0.06) 93px 96px);
 }
-:root[data-mode='dark'] .bookcase { --wood: #5a3c26; --wood-d: #47301e; --back: #33231a; --back-2: #2c1e16; --plank-1: #74502f; --plank-2: #573a22; }
+:root[data-mode='dark'] .wd {
+  --wood: color-mix(in srgb, var(--w-frame) 54%, #120c08); --wood-d: color-mix(in srgb, var(--w-edge) 54%, #120c08);
+  --back: color-mix(in srgb, var(--w-back) 40%, #120c08); --back-2: color-mix(in srgb, var(--w-back2) 40%, #120c08);
+  --plank-1: color-mix(in srgb, var(--w-top) 60%, #120c08); --plank-2: color-mix(in srgb, var(--w-front) 56%, #120c08);
+  --on-back: #fffaf0; --sh: 0.35;
+}
+.wd-wood {
+  --grain-h: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'360'%20height%3D'60'%3E%3Cfilter%20id%3D'h'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.006%20.22'%20numOctaves%3D'3'%20seed%3D'4'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%20.12%200%200%200%200%20.06%200%200%200%200%20.02%201.5%200%200%200%20-.62'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23h)'%2F%3E%3C%2Fsvg%3E");
+  --grain-v: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'96'%20height%3D'420'%3E%3Cfilter%20id%3D'v'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'.16%20.005'%20numOctaves%3D'3'%20seed%3D'4'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%20.12%200%200%200%200%20.06%200%200%200%200%20.02%201.5%200%200%200%20-.62'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23v)'%2F%3E%3C%2Fsvg%3E");
+}
+.wd-rattan {
+  --backing: repeating-linear-gradient(45deg, transparent 0 5px, var(--back-2) 5px 6.5px, transparent 6.5px 7px), repeating-linear-gradient(-45deg, transparent 0 5px, var(--back-2) 5px 6.5px, transparent 6.5px 7px), repeating-linear-gradient(90deg, transparent 0 8px, color-mix(in srgb, var(--back-2) 55%, transparent) 8px 9.9px);
+}
+.wd-metal {
+  --backing: linear-gradient(to top right, transparent calc(50% - 1.5px), var(--back-2) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1.5px)), linear-gradient(to top left, transparent calc(50% - 1.5px), var(--back-2) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1.5px));
+}
+.bookcase {
+  padding: 10px 10px 4px; border-radius: 10px;
+  background: var(--grain-v), var(--wood); box-shadow: var(--shadow-lift), inset 0 0 0 2px rgba(0, 0, 0, 0.08);
+}
+.bookcase.wd-metal {
+  padding: 7px 7px 3px; border-radius: 5px;
+  background: linear-gradient(90deg, var(--wood-d), var(--wood) 3px calc(100% - 3px), var(--wood-d)); box-shadow: var(--shadow-lift), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
 .bookcase-inner {
   border-radius: 4px; overflow: hidden;
-  background: repeating-linear-gradient(90deg, var(--back) 0 46px, var(--back-2) 46px 48px, var(--back) 48px 93px, rgba(0, 0, 0, 0.06) 93px 96px), var(--back);
-  box-shadow: inset 0 10px 18px rgba(0, 0, 0, 0.35), inset 0 -4px 10px rgba(0, 0, 0, 0.2);
+  background: var(--grain-v), var(--backing), var(--back);
+  box-shadow: inset 0 10px 18px rgba(0, 0, 0, var(--sh)), inset 0 -4px 10px rgba(0, 0, 0, calc(var(--sh) * 0.6));
 }
+.wd-metal .bookcase-inner { border-radius: 2px; }
 .shelf-row { display: flex; align-items: flex-end; gap: 3px; min-height: calc(192px * var(--k, 1)); padding: 18px 8px 0; position: relative; }
 /* --k < 1: a short screen, where the books are drawn smaller so the bookcase fits (shelf.js) */
 .bookcase .sp-name { font-size: calc(1.18rem * (0.3 + 0.7 * var(--k, 1))); }
 .plank {
   height: 15px; position: relative; z-index: 1;
-  background: linear-gradient(var(--plank-1), var(--plank-2) 70%, var(--wood-d));
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.35);
+  background: var(--grain-h), linear-gradient(var(--plank-1), var(--plank-2) 70%, var(--wood-d));
+  box-shadow: 0 6px 10px rgba(0, 0, 0, var(--sh));
 }
+/* an iron shelf: a board (or a marble slab) held by a thin metal edge */
+.wd-metal .plank { background: linear-gradient(var(--plank-1), var(--plank-2)) 0 0 / 100% 11px no-repeat, linear-gradient(var(--wood), var(--wood-d)); }
+.wd-marble .plank { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'320'%20height%3D'40'%3E%3Cfilter%20id%3D'm'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%3E%3CfeTurbulence%20type%3D'turbulence'%20baseFrequency%3D'.012%20.05'%20numOctaves%3D'4'%20seed%3D'9'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%20.5%200%200%200%200%20.47%200%200%200%200%20.44%20-5%200%200%200%201.05'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23m)'%2F%3E%3C%2Fsvg%3E") 0 0 / auto 11px, linear-gradient(var(--plank-1), var(--plank-2)) 0 0 / 100% 11px no-repeat, linear-gradient(var(--wood), var(--wood-d)); background-repeat: repeat-x, no-repeat, no-repeat; }
 .plank:last-child { box-shadow: none; }
 
 .spine {
@@ -1090,21 +1125,74 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
   background: var(--accent); clip-path: polygon(0 0, 50% 28%, 100% 0, 100% 100%, 0 100%);
 }
 .spine.add {
-  color: rgba(255, 240, 220, 0.85); background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 2px rgba(255, 240, 220, 0.35); border-radius: 4px;
+  color: color-mix(in srgb, var(--on-back) 85%, transparent); background: color-mix(in srgb, var(--on-back) 7%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-back) 35%, transparent); border-radius: 4px;
 }
 .spine.add::before, .spine.add::after { display: none; }
 .spine.add .ic { width: 18px; height: 18px; flex: none; }
 .spine.add .sp-name { font-size: calc(1rem * (0.3 + 0.7 * var(--k, 1))); }
-.decor { margin-left: auto; align-self: flex-end; font-size: 2.5rem; line-height: 1; padding: 0 6px 1px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35)); }
-.decor.stack { display: flex; flex-direction: column; align-items: center; gap: 0; padding-bottom: 0; }
-.decor.stack i { display: block; height: 11px; border-radius: 2px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18); }
-.decor.stack i:nth-child(1) { width: 56px; background: #c9a86a; }
-.decor.stack i:nth-child(2) { width: 64px; background: #5f8fae; }
-.decor.stack i:nth-child(3) { width: 60px; background: #b05632; }
-.decor.stack2 i:nth-child(1) { width: 50px; background: #7d9a7e; }
-.decor.stack2 i:nth-child(2) { width: 58px; background: #e3b7a0; }
-.decor.stack2 i:nth-child(3) { width: 66px; background: #2f3b55; }
+/* ornaments (drawn in shelflook.js); a trailing plant or a cat's tail may hang over the edge */
+.decor { display: flex; align-items: flex-end; gap: 8px; flex: none; margin-left: auto; padding: 0 4px; position: relative; z-index: 2; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.28)); }
+.orn { display: block; flex: none; overflow: visible; }
+.hang { position: absolute; inset: 0 0 auto; height: 48px; background-repeat: repeat-x; background-position: 50% 0; pointer-events: none; }
+.hang i { position: absolute; inset: 0; background: inherit; }
+.o-flame { animation: o-flame 1.7s ease-in-out infinite; }
+.o-flame ~ .o-flame { animation-delay: -0.8s; }
+.o-glow { animation: o-glow 5s ease-in-out infinite; }
+.o-twinkle { animation: o-glow 2.6s ease-in-out infinite; }
+.o-steam { animation: o-steam 3.4s ease-in-out infinite; }
+.o-tail { animation: o-tail 4.6s ease-in-out infinite; }
+@keyframes o-flame { 30% { transform: scale(0.94, 1.07) rotate(-2deg); } 60% { transform: scale(1.05, 0.93) rotate(2deg); } }
+@keyframes o-glow { 50% { opacity: 0.45; } }
+@keyframes o-steam { 0%, 100% { opacity: 0.35; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-2px); } }
+@keyframes o-tail { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-9deg); } 80% { transform: rotate(5deg); } 90% { transform: rotate(-4deg); } }
+
+/* ---- "Hias rak": the panel under the live bookcase ---- */
+.deco-panel {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-width: 560px; margin: 0 auto;
+  border-radius: 22px 22px 0 0; background: var(--surface); color: var(--ink); box-shadow: 0 -8px 30px rgba(50, 30, 12, 0.28); animation: up 0.22s ease-out;
+}
+.deco-panel.closing { animation: down 0.18s ease-in forwards; }
+.deco-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+.deco-head .seg { flex: 1; }
+.deco-head .btn { min-height: 44px; padding: 0 18px; }
+.deco-body { max-height: min(34dvh, 290px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px calc(14px + var(--safe-b)); }
+.deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+.deco-grid.woods { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 10px 8px; padding-top: 4px; }
+.wd-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; }
+.wd-tile small { font-size: 0.68rem; font-weight: 700; color: var(--ink-2); text-align: center; line-height: 1.1; }
+.wd-tile.on small { color: var(--ink); }
+.wd-tile input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wd-sw {
+  position: relative; display: block; width: 100%; height: 48px; border-radius: 7px; overflow: hidden; border: 5px solid var(--wood);
+  background: var(--grain-v), var(--backing), var(--back); background-origin: border-box; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+}
+.wd-sw i { position: absolute; left: 0; right: 0; top: 50%; height: 7px; margin-top: -2px; background: var(--grain-h), linear-gradient(var(--plank-1), var(--plank-2)); box-shadow: 0 2px 3px rgba(0, 0, 0, var(--sh)); }
+.wd-sw.wd-metal { border-width: 3px; }
+.wd-sw.wd-metal i { border-bottom: 2px solid var(--wood); }
+.wd-tile.on .wd-sw { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wd-tile.own .wd-sw::after {
+  content: ''; position: absolute; right: 3px; bottom: 3px; width: 13px; height: 13px; border-radius: 50%;
+  background: conic-gradient(#e2685a, #e8b84a, #7fb069, #5aa3c8, #8a6fc0, #d86fa0, #e2685a); box-shadow: 0 0 0 1.5px #fff;
+}
+.orn-tile {
+  position: relative; display: flex; align-items: flex-end; justify-content: center; height: 70px; padding: 0 2px 8px; border-radius: 12px; overflow: hidden;
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+.orn-tile.on { box-shadow: inset 0 0 0 2.5px var(--accent); background: var(--accent-soft); }
+.orn-tile.text { flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 2px; color: var(--ink-2); }
+.orn-tile.text small { font-size: 0.66rem; font-weight: 800; line-height: 1.1; }
+.orn-tile .orn { max-height: 58px; }
+.orn-tile.hanging .hang { top: 8px; }
+.shelf-view.decorating .spine { pointer-events: none; }
+.shelf-view.picking .shelf-row { cursor: pointer; }
+.shelf-view.picking .shelf-row:not(.picked)::after { content: ''; position: absolute; inset: 4px 4px 3px; z-index: 3; border-radius: 6px; border: 1.5px dashed color-mix(in srgb, var(--on-back) 45%, transparent); pointer-events: none; }
+.shelf-row.picked::after { content: ''; position: absolute; inset: 3px 3px 2px; z-index: 3; border-radius: 6px; border: 2.5px solid var(--accent); box-shadow: 0 0 0 2px rgba(255, 250, 240, 0.75), inset 0 0 0 1px rgba(255, 250, 240, 0.6); pointer-events: none; }
+:root[data-motion='off'] .deco-panel { animation: none; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .deco-panel { --pw: min(720px, calc(100% - var(--side) - 40px)); left: calc(50% + var(--side) / 2 - var(--pw) / 2); right: auto; width: var(--pw); max-width: none; }
+  .deco-body { max-height: 240px; }
+}
 
 /* ================= cover stage (3D book) ================= */
 .stage { position: fixed; inset: 0; z-index: 60; overscroll-behavior: contain; touch-action: none; }
@@ -1369,7 +1457,6 @@ dialog.tour.out { animation: fadeout 0.18s forwards; }
 .lt-note b { font-family: var(--f-hand); font-weight: 700; font-size: 1.15rem; line-height: 1.1; }
 .lt-note small { font-size: 0.7rem; font-weight: 700; color: #7a6a5c; }
 .lt-pile.due .lt-note { box-shadow: 0 0 0 2px var(--accent), 0 3px 6px rgba(0, 0, 0, 0.35); }
-.lt-shelf .decor { font-size: 2.1rem; }
 /* the top envelope of the pile flying to the middle and opening on its way to the letters page */
 .lt-stage .lf { position: absolute; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.35)); }
 .lt-stage .lf > * { position: absolute; }
@@ -1414,9 +1501,6 @@ dialog.tour.out { animation: fadeout 0.18s forwards; }
 @keyframes lf-paper-zoom { from { transform: translateY(-62%); } to { transform: translateY(-40%) scale(2.4); opacity: 0; } }
 @media (max-width: 430px) {
   .lt-note { max-width: 158px; }
-}
-@media (max-width: 359px) {
-  .lt-shelf .decor { display: none; }
 }
 
 /* shared by the letters page */

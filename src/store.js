@@ -15,7 +15,9 @@
 //              createdAt, updatedAt, deleted, dirty }      life chapters (see views/chapter.js)
 //   letters  { id, text, writtenOn, openOn 'YYYY-MM-DD', openedAt, createdAt, updatedAt, deleted, dirty }
 //              letters to the future self (see views/letters.js)
-// chapters and letters are small "lists": each syncs as one Drive file, merged item by item.
+//   prefs    { id: 'shelf', wood, color, decor, photos, ... }   how the bookcase looks (see shelflook.js);
+//              kept in meta under 'prefs.<id>', so it needed no new object store
+// chapters, letters and prefs are small "lists": each syncs as one Drive file, merged item by item.
 import { openDB } from 'idb';
 import { uid, extractTags, cleanTags, countWords, cleanStickers, cleanDrawing, cleanPeople, cleanPerson, personKey, TAG_MAX } from './util.js';
 import { DEFAULT_BG, BOOK_COLORS } from './backgrounds.js';
@@ -37,8 +39,15 @@ function emit(detail) {
 let db = null;
 const books = new Map();
 const entries = new Map();
-export const LIST_KEYS = ['chapters', 'letters'];
-const lists = { chapters: new Map(), letters: new Map() };
+export const LIST_KEYS = ['chapters', 'letters', 'prefs'];
+const lists = { chapters: new Map(), letters: new Map(), prefs: new Map() };
+const listPut = (key, x) => (key === 'prefs' ? db.put('meta', x, 'prefs.' + x.id) : db.put(key, x));
+const listDrop = (key, id) => (key === 'prefs' ? db.delete('meta', 'prefs.' + id) : db.delete(key, id));
+async function listLoad(key) {
+  if (key !== 'prefs') return db.getAll(key);
+  const keys = (await db.getAllKeys('meta')).filter((k) => String(k).startsWith('prefs.'));
+  return Promise.all(keys.map((k) => db.get('meta', k)));
+}
 
 export async function initStore() {
   db = await openDB('lembar', 3, {
@@ -56,7 +65,7 @@ export async function initStore() {
       }
     },
   });
-  for (const k of LIST_KEYS) for (const x of await db.getAll(k)) lists[k].set(x.id, x);
+  for (const k of LIST_KEYS) for (const x of await listLoad(k)) lists[k].set(x.id, x);
   for (const b of await db.getAll('books')) books.set(b.id, b);
   for (const e of await db.getAll('entries')) entries.set(e.id, e);
   if (!liveBooks().length) await createBook({ name: t('book.default'), auto: true });
@@ -288,7 +297,7 @@ export function pendingCount() {
   return n;
 }
 
-// ---------------- lists: chapters, letters ----------------
+// ---------------- lists: chapters, letters, prefs ----------------
 export function listItems(key) {
   return [...lists[key].values()].filter((x) => !x.deleted);
 }
@@ -301,7 +310,7 @@ export async function saveItem(key, item) {
   const now = Date.now();
   const cur = item.id ? lists[key].get(item.id) : null;
   const next = { ...(cur || { id: uid(), createdAt: now, deleted: false }), ...item, updatedAt: Math.max(now, (cur?.updatedAt || 0) + 1), dirty: true };
-  await db.put(key, next);
+  await listPut(key, next);
   lists[key].set(next.id, next);
   emit({ list: key, item: next.id });
   return next;
@@ -311,7 +320,7 @@ export async function deleteItem(key, id) {
   if (!cur) return;
   // a tombstone with no content, so the other devices learn it is gone
   const next = { id, createdAt: cur.createdAt, updatedAt: Math.max(Date.now(), cur.updatedAt + 1), deleted: true, dirty: true };
-  await db.put(key, next);
+  await listPut(key, next);
   lists[key].set(id, next);
   emit({ list: key, item: id });
 }
@@ -373,7 +382,7 @@ export async function importAll(data) {
       const cur = lists[k].get(x.id);
       if (cur && cur.updatedAt >= x.updatedAt) continue;
       const n = { ...x, updatedAt: Math.max(Date.now(), x.updatedAt || 0), dirty: true };
-      await db.put(k, n);
+      await listPut(k, n);
       lists[k].set(n.id, n);
     }
   }
@@ -398,12 +407,12 @@ export async function resetSyncState() {
     await db.delete('meta', 'listU.' + k);
     for (const x of [...lists[k].values()]) {
       if (x.deleted) {
-        await db.delete(k, x.id);
+        await listDrop(k, x.id);
         lists[k].delete(x.id);
         continue;
       }
       const n = { ...x, dirty: true };
-      await db.put(k, n);
+      await listPut(k, n);
       lists[k].set(x.id, n);
     }
   }
@@ -411,7 +420,7 @@ export async function resetSyncState() {
 }
 
 export async function wipeAll() {
-  const all = ['entries', 'bodies', 'books', 'meta', 'media', ...LIST_KEYS];
+  const all = ['entries', 'bodies', 'books', 'meta', 'media', 'chapters', 'letters'];
   const tx = db.transaction(all, 'readwrite');
   for (const s of all) tx.objectStore(s).clear();
   await tx.done;
@@ -419,7 +428,7 @@ export async function wipeAll() {
   books.clear();
   for (const k of LIST_KEYS) lists[k].clear();
   await createBook({ name: t('book.default'), auto: true });
-  emit({ books: true, entry: '*' });
+  emit({ books: true, entry: '*', list: '*' });
 }
 
 export function cleanMeta(e) {
@@ -530,13 +539,13 @@ export const syncAdapter = {
     books.delete(id);
     emit({ books: true, remote: true });
   },
-  // lists (chapters, letters)
+  // lists (chapters, letters, prefs)
   listRaw: (key) => [...lists[key].values()],
   listU: async (key) => Number((await db.get('meta', 'listU.' + key)) || 0),
   async applyRemoteList(key, items) {
     for (const x of items) {
       const n = { ...x, dirty: false };
-      await db.put(key, n);
+      await listPut(key, n);
       lists[key].set(x.id, n);
     }
     if (items.length) emit({ list: key, remote: true });
@@ -547,7 +556,7 @@ export const syncAdapter = {
       const cur = lists[key].get(x.id);
       if (cur?.dirty && cur.updatedAt === x.updatedAt) {
         const n = { ...cur, dirty: false };
-        await db.put(key, n);
+        await listPut(key, n);
         lists[key].set(x.id, n);
       }
     }

@@ -490,7 +490,7 @@ test('sync manager: after a failed sync on a bad line it tries again by itself',
 
 // chapters + letters: the same device plus the list part of store.js's syncAdapter
 function withLists(d) {
-  const lists = { chapters: new Map(), letters: new Map() };
+  const lists = { chapters: new Map(), letters: new Map(), prefs: new Map() };
   const listUs = {};
   return Object.assign(d, {
     lists,
@@ -550,4 +550,21 @@ test('chapters and letters sync item by item; an unchanged list file is not down
   const st = await syncOnce({ drive, store: a });
   assert.equal(drive.calls.download - before, 1);
   assert.equal(st.lists, 0);
+});
+
+test('how the bookcase looks follows the user: the last change wins, an untouched device sends nothing', async () => {
+  const drive = fakeDrive();
+  const a = withLists(device('a'));
+  const b = withLists(device('b'));
+  await syncOnce({ drive, store: b });
+  assert.ok(![...drive.files.values()].some((f) => f.name === 'prefs.json'));
+  a.put('prefs', 'shelf', { wood: 'walnut', decor: { b0: ['kucing'] } });
+  await syncOnce({ drive, store: a });
+  await syncOnce({ drive, store: b });
+  assert.equal(b.lists.prefs.get('shelf').wood, 'walnut');
+  b.put('prefs', 'shelf', { wood: 'besi' });
+  await syncOnce({ drive, store: b });
+  await syncOnce({ drive, store: a });
+  assert.equal(a.lists.prefs.get('shelf').wood, 'besi');
+  assert.deepEqual(a.lists.prefs.get('shelf').decor, { b0: ['kucing'] });
 });

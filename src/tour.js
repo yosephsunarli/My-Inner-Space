@@ -22,6 +22,7 @@ const TOURS = {
     { el: '.spine.add', k: 'newBook' },
     { el: '.ch-shelf', k: 'chapters' },
     { el: '.lt-shelf', k: 'letters' },
+    { el: '.deco-btn', k: 'deco' },
   ],
   cari: [
     { el: '.search-box', k: 'search' },

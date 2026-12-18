@@ -5,6 +5,7 @@
 //   entry_<entryId>.json    { v, meta: {...}, body: {...} }    appProperties { k: 'e', id, u }
 //   chapters.json           { v, items: [...] }                appProperties { k: 'l', key, u }
 //   letters.json            (same, for letters)
+//   prefs.json              (same, for how the bookcase looks)
 //   media_<mediaId>         a video (binary)                   appProperties { k: 'm', id, c }
 //     uploaded once, when a page uses it; downloaded only when it is played on another device;
 //     removed a week after no page uses it any more (c = when it was made)
@@ -27,7 +28,7 @@ export class AuthError extends Error {
 export const BOOKS_FILE = 'books.json';
 export const entryFileName = (id) => `entry_${id}.json`;
 export const mediaFileName = (id) => `media_${id}`;
-export const LIST_FILES = ['chapters', 'letters'];
+export const LIST_FILES = ['chapters', 'letters', 'prefs'];
 export const listFileName = (key) => `${key}.json`;
 const MEDIA_KEEP_MS = 7 * 86400000;
 
@@ -145,7 +146,7 @@ export async function syncOnce({ drive, store, onProgress = () => {}, slow = fal
     stats.books++;
   }
 
-  // ---- lists (chapters, letters): one small file each, merged item by item like the books ----
+  // ---- lists (chapters, letters, prefs): one small file each, merged item by item like the books ----
   // The file is only downloaded when another device changed it since this one last saw it.
   for (const key of store.listRaw ? LIST_FILES : []) {
     const file = listFiles.get(key) || null;
