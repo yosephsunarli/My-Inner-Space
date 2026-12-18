@@ -510,8 +510,29 @@ html.is-locked .shell { visibility: hidden; }
   display: block; max-width: 100%; height: auto; margin: 10px auto; border-radius: 3px;
   padding: 8px 8px 22px; background: #fffdf8; box-shadow: 0 2px 8px rgba(60, 40, 20, 0.22); transform: rotate(-0.8deg);
 }
-.ProseMirror img:nth-of-type(even) { transform: rotate(0.9deg); }
-.ProseMirror-focused img.ProseMirror-selectednode { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ProseMirror .pic { position: relative; margin: 0; }
+.ProseMirror .pic:nth-of-type(even) img { transform: rotate(0.9deg); }
+.ProseMirror-focused .pic.ProseMirror-selectednode img { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pic-x { position: absolute; right: 8px; top: 18px; width: 36px; height: 36px; border-radius: 50%; display: none; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.pic-x .ic { width: 17px; height: 17px; }
+.pic.ProseMirror-selectednode .pic-x { display: grid; }
+
+/* timeline: the time on the left, what happened on the right */
+.ProseMirror .moment { display: grid; grid-template-columns: 3em minmax(0, 1fr); column-gap: 10px; margin-bottom: var(--lh); }
+.m-time {
+  position: relative; align-self: start; justify-self: start; height: var(--lh); padding: 0; text-align: left; white-space: nowrap; user-select: none; -webkit-user-select: none;
+  font: 600 0.92em/var(--lh) var(--f-ui); font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--pi) 64%, transparent);
+}
+.m-time::before { content: ''; position: absolute; inset: -8px -6px; }
+.m-body { position: relative; min-width: 0; }
+.moment.blank .m-body::before { content: attr(data-ph); position: absolute; left: 0; top: 0; color: color-mix(in srgb, var(--pi) 45%, transparent); pointer-events: none; }
+.ProseMirror .moment .pic { width: fit-content; max-width: min(88%, 360px); margin: 6px 0 8px; }
+.ProseMirror .moment .pic img { max-height: 460px; margin: 0; padding: 0; border-radius: 14px; background: none; box-shadow: none; transform: none; }
+.moment .pic-x { top: 8px; }
+.time-sheet .time-in {
+  display: block; width: 100%; height: 64px; margin: 4px 0 16px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink); font: 800 1.6rem var(--f-ui); font-variant-numeric: tabular-nums; text-align: center;
+}
 
 /* audio clip card inside the text (two ruled lines tall) */
 .ProseMirror .aud {

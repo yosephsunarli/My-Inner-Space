@@ -2,6 +2,7 @@
 import { Editor, Mark } from '@tiptap/core';
 import { AudioNode } from './audio.js';
 import { VideoNode } from './video.js';
+import { PageDoc, MomentNode, photoView, addMoment, toStore, fromStore } from './timeline.js';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import Highlight from '@tiptap/extension-highlight';
@@ -54,6 +55,9 @@ export function setSize(e, id) {
   (id === DEFAULT_SIZE ? c.unsetMark('size') : c.setMark('size', { size: id })).run();
 }
 
+// what is kept of the page (a timeline is stored in a way older app versions can read)
+export const pageJSON = (e) => toStore(e.getJSON());
+
 export function createEditor(el, { content, placeholder, onUpdate, onImageFiles }) {
   const takeImages = (files) => {
     const imgs = [...(files || [])].filter((f) => f.type.startsWith('image/'));
@@ -69,9 +73,12 @@ export function createEditor(el, { content, placeholder, onUpdate, onImageFiles 
         heading: { levels: [2, 3] },
         code: false,
         codeBlock: false,
+        document: false, // PageDoc takes its place
         link: { openOnClick: false, autolink: true, linkOnPaste: true },
       }),
-      Image.configure({ allowBase64: true }),
+      PageDoc,
+      MomentNode,
+      Image.extend({ addNodeView: () => photoView }).configure({ allowBase64: true }),
       Highlight,
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -81,7 +88,7 @@ export function createEditor(el, { content, placeholder, onUpdate, onImageFiles 
       AudioNode,
       VideoNode,
     ],
-    content: content || '',
+    content: fromStore(content) || '',
     editorProps: {
       attributes: { class: 'prose', spellcheck: 'true', 'aria-label': t('entry.bodyLabel'), 'aria-multiline': 'true', role: 'textbox' },
       // keep the cursor clear of the sticky top bar and the two-row toolbar
@@ -111,6 +118,7 @@ export const TOOLS = [
   { id: 'underline', icon: 'underline', get label() { return t('tool.underline'); }, run: (e) => e.chain().focus().toggleUnderline().run(), active: (e) => e.isActive('underline') },
   { id: 'highlight', icon: 'highlight', get label() { return t('tool.highlight'); }, run: (e) => e.chain().focus().toggleHighlight().run(), active: (e) => e.isActive('highlight') },
   { id: 'heading', icon: 'heading', get label() { return t('tool.heading'); }, run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(), active: (e) => e.isActive('heading') },
+  { id: 'timeline', icon: 'clock', get label() { return t('tool.timeline'); }, run: (e) => addMoment(e), active: (e) => e.isActive('moment') },
   { id: 'bullet', icon: 'list', get label() { return t('tool.bullet'); }, run: (e) => e.chain().focus().toggleBulletList().run(), active: (e) => e.isActive('bulletList') },
   { id: 'task', icon: 'check', get label() { return t('tool.task'); }, run: (e) => e.chain().focus().toggleTaskList().run(), active: (e) => e.isActive('taskList') },
   { id: 'quote', icon: 'quote', get label() { return t('tool.quote'); }, run: (e) => e.chain().focus().toggleBlockquote().run(), active: (e) => e.isActive('blockquote') },

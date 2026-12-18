@@ -41,6 +41,7 @@ const TOURS = {
     { el: '.mood-btn', k: 'mood' },
     { el: '.fav-btn', k: 'fav' },
     { el: ['.tag-field:not(.people-field)', '.people-field'], k: 'tags' },
+    { el: '[data-tool=timeline]', k: 'timeline' },
     { el: '.toolbar-inner', k: 'tools' },
   ],
 };

@@ -17,6 +17,7 @@ const P = {
   italic: '<path d="M10 5h8M6 19h8M14 5l-4 14"/>',
   underline: '<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>',
   heading: '<path d="M6 5v14M16 5v14M6 12h10"/><path d="M19.5 19v-5l-1.5 1"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   check: '<rect x="3.5" y="4" width="6" height="6" rx="1.2"/><path d="m4.8 7 1.4 1.4L8.6 5.6M13 7h7.5M13 17h7.5"/><rect x="3.5" y="14" width="6" height="6" rx="1.2"/>',
   quote: '<path d="M5 18c2.5-1 3.5-3 3.5-6V7H4v5h4.5M14 18c2.5-1 3.5-3 3.5-6V7H13v5h4.5"/>',

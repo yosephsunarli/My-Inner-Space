@@ -118,9 +118,15 @@ export const S = {
   'tool.underline': ['Garis bawah', 'Underline'],
   'tool.highlight': ['Stabilo', 'Highlight'],
   'tool.heading': ['Subjudul', 'Subheading'],
+  'tool.timeline': ['Timeline', 'Timeline'],
   'tool.bullet': ['Daftar', 'List'],
   'tool.task': ['Daftar centang', 'Checklist'],
   'tool.quote': ['Kutipan', 'Quote'],
+  'tl.time': ['Jam', 'Time'],
+  'tl.edit': ['Ubah jam', 'Change the time'],
+  'tl.remove': ['Hapus momen', 'Delete moment'],
+  'tl.noPhoto': ['Hapus foto', 'Remove photo'],
+  'tl.ph': ['Lagi ngapain?', 'What is happening?'],
 
   // ---- app frame
   'tab.shelf': ['Rak', 'Shelf'],
@@ -771,6 +777,8 @@ export const S = {
   'tour.tulis.fav.txt': ['Kasih bintang ke halaman yang paling berkesan.', 'Star the pages that matter most.'],
   'tour.tulis.tags': ['Tag & orang', 'Tags & people'],
   'tour.tulis.tags.txt': ['Tambah #tag dan nama orang biar gampang dicari nanti.', 'Add #tags and people so pages are easy to find later.'],
+  'tour.tulis.timeline': ['Timeline', 'Timeline'],
+  'tour.tulis.timeline.txt': ['Catat momen hari ini lengkap dengan jamnya. Foto yang ditambah ikut masuk ke momennya.', 'Note the moments of your day with the time beside them. Photos you add go into the moment.'],
   'tour.tulis.tools': ['Alat', 'Tools'],
   'tour.tulis.tools.txt': ['Gaya teks, foto, stiker, suara, video, cuaca, dan kertas ada di sini. Geser buat lihat semuanya.', 'Text styles, photos, stickers, voice, video, weather and paper live here. Slide to see them all.'],
 };

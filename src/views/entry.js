@@ -8,7 +8,7 @@ import { PRESETS, applyBg, resolveBg } from '../backgrounds.js';
 import { FONTS, SIZES } from '../textstyle.js';
 import { pickPrompt, promptText, randomPrompt } from '../prompts.js';
 import { getBook, getBody, getEntry, entryId, saveEntry, deleteEntry, updateBook, allEntries, putMedia } from '../store.js';
-import { createEditor, insertSpoken, TOOLS, currentFont, currentSize, setFont, setSize } from '../editor.js';
+import { createEditor, pageJSON, insertSpoken, TOOLS, currentFont, currentSize, setFont, setSize } from '../editor.js';
 import { compressImage, pickFile } from '../image.js';
 import { createVoice, voiceSupported } from '../voice.js';
 import { icon, openSheet, confirmSheet, toast, langToggle, scrollHints, personChip, calm } from '../ui.js';
@@ -17,6 +17,7 @@ import { WEATHER, weatherEmoji, weatherLabel, cleanPlace, cleanWeather, lookUpHe
 import { audioSheet } from '../audio.js';
 import { applyCover } from '../cover.js';
 import { VIDEO_MAX_MB, probeVideo } from '../video.js';
+import { inMoment, hasMoments, addPhoto } from '../timeline.js';
 import { chapterList, inChapter, chapterOfTag, chapterChipStyle } from './chapter.js';
 import { createSketch } from '../sketch.js';
 
@@ -168,7 +169,7 @@ export function renderEntry(root, app, date) {
   const isEmpty = () =>
     !state.title.trim() && !state.mood && !state.stickers.length && !state.drawing?.src && (!editor || (editor.isEmpty && !/"type":"(image|audio|video)"/.test(JSON.stringify(editor.getJSON()))));
   const renderChip = () => {
-    chip.hidden = sketchy || !editor || !editor.isEmpty;
+    chip.hidden = sketchy || !editor || !editor.isEmpty || hasMoments(editor);
     chip.querySelector('.pc-text').textContent = promptText(promptIdx, pset);
   };
   // the top bar only says whether the page is saving or saved; the trash button is always there,
@@ -334,7 +335,7 @@ export function renderEntry(root, app, date) {
       setStatus('');
       return;
     }
-    const content = editor.getJSON();
+    const content = pageJSON(editor);
     const text = editor.getText({ blockSeparator: '\n' });
     const isNew = !state.existed;
     saving = saving.then(() =>
@@ -417,14 +418,15 @@ export function renderEntry(root, app, date) {
     renderChip();
   })();
 
-  // ---------- photos: stuck on the page like stickers (older pages may still have photos inside the text) ----------
+  // ---------- photos: stuck on the page like stickers; in a timeline they go into the moment being written ----------
+  // (older pages may still have photos inside the text)
   async function insertImages(files) {
     for (const f of files) {
       try {
         toast(t('entry.addingPhoto'), 1500);
         const { dataUrl, width, height } = await compressImage(f, { max: 1080, quality: 0.8 });
         if (!alive) return;
-        stickers.add('photo', { src: dataUrl, a: height / width });
+        if (!editor || !inMoment(editor) || !addPhoto(editor, dataUrl)) stickers.add('photo', { src: dataUrl, a: height / width });
       } catch (e) {
         toast(e.message || t('entry.photoFail'));
       }
