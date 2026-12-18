@@ -33,6 +33,7 @@ import { renderSideCal } from './views/sidecal.js';
 import { applyCover } from './cover.js';
 import { showTour, closeTour } from './tour.js';
 import { canInstall, install, onInstallChange } from './install.js';
+import { watchKeyboard } from './keyboard.js';
 
 const root = document.getElementById('app');
 
@@ -53,17 +54,7 @@ function applyLook() {
 darkMq.addEventListener?.('change', applyLook);
 applyLook();
 
-// Keep the editor toolbar above the on-screen keyboard where the browser doesn't resize for it (iOS).
-if (window.visualViewport) {
-  const vv = window.visualViewport;
-  const onVV = () => {
-    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    document.documentElement.style.setProperty('--kb', kb + 'px');
-    document.documentElement.classList.toggle('kb-open', kb > 80);
-  };
-  vv.addEventListener('resize', onVV);
-  vv.addEventListener('scroll', onVV);
-}
+watchKeyboard();
 
 // ---------------- app state ----------------
 const app = {

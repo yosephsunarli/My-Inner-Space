@@ -8,8 +8,7 @@ import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/stat
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { t } from './i18n.js';
 import { esc } from './util.js';
-import { icon, openSheet, confirmSheet } from './ui.js';
-import { pickFile } from './image.js';
+import { icon, openSheet } from './ui.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isTime = (s) => typeof s === 'string' && TIME_RE.test(s);
@@ -176,7 +175,6 @@ export const MomentNode = Node.create({
   // not "isolating": that would let the cursor stand between two moments, where nobody can see it
   selectable: false,
   priority: 200, // its Enter and Backspace come before the general ones
-  addOptions: () => ({ onPhoto: null }),
   addStorage: () => ({ touched: false }),
   onFocus() {
     this.storage.touched = true;
@@ -252,7 +250,6 @@ export const MomentNode = Node.create({
     ];
   },
   addNodeView() {
-    const { onPhoto } = this.options;
     return ({ node, getPos, editor }) => {
       const dom = document.createElement('div');
       dom.className = 'moment';
@@ -263,12 +260,7 @@ export const MomentNode = Node.create({
       const body = document.createElement('div');
       body.className = 'm-body';
       body.dataset.ph = t('tl.ph');
-      // the empty line under a moment; its buttons show while the moment is being written
-      const acts = document.createElement('div');
-      acts.className = 'm-acts';
-      acts.contentEditable = 'false';
-      acts.innerHTML = `<button type="button" data-m="photo">${icon('image')}${esc(t('tl.photo'))}</button><button type="button" data-m="more">${icon('plus')}${esc(t('tl.more'))}</button><button type="button" class="m-del" data-m="del" aria-label="${esc(t('tl.remove'))}">${icon('trash')}</button>`;
-      dom.append(time, body, acts);
+      dom.append(time, body);
       let cur = node;
       const paint = () => {
         dom.classList.toggle('blank', blankMoment(cur));
@@ -276,23 +268,19 @@ export const MomentNode = Node.create({
         time.setAttribute('aria-label', `${t('tl.edit')}: ${label(cur.attrs.time)}`);
       };
       paint();
-      const remove = () => editor.view.dispatch(dropMoment(editor.state, editor.state.tr, getPos(), cur));
-      time.addEventListener('click', () => timeSheet(cur.attrs.time, { onSet: (v) => setTime(editor, getPos(), v), onRemove: remove }));
+      time.addEventListener('click', () =>
+        timeSheet(cur.attrs.time, {
+          onSet: (v) => setTime(editor, getPos(), v),
+          onRemove: () => editor.view.dispatch(dropMoment(editor.state, editor.state.tr, getPos(), cur)),
+        }),
+      );
       // a tap beside or under the words puts the cursor at the end of this moment
-      const beside = (e) => e.target === dom || e.target === acts;
       dom.addEventListener('mousedown', (e) => {
-        if (acts.contains(e.target)) e.preventDefault(); // the keyboard stays open
-        if (!beside(e)) return;
+        if (e.target !== dom) return;
         e.preventDefault();
         const { state, view } = editor;
         view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(getPos() + cur.nodeSize - 1), -1)));
         view.focus();
-      });
-      acts.addEventListener('click', async (e) => {
-        const a = e.target.closest('[data-m]')?.dataset.m;
-        if (a === 'more') addMoment(editor);
-        if (a === 'photo') pickFile().then((file) => file && onPhoto?.([file]));
-        if (a === 'del' && (blankMoment(cur) || (await confirmSheet({ title: t('tl.removeQ'), message: t('tl.removeMsg'), ok: t('common.delete'), danger: true })))) remove();
       });
       return {
         dom,
@@ -303,7 +291,7 @@ export const MomentNode = Node.create({
           paint();
           return true;
         },
-        stopEvent: (e) => time.contains(e.target) || acts.contains(e.target) || (e.type === 'mousedown' && beside(e)),
+        stopEvent: (e) => time.contains(e.target) || (e.type === 'mousedown' && e.target === dom),
         ignoreMutation: (m) => m.type !== 'selection' && (m.target === body ? m.type === 'attributes' : !body.contains(m.target)),
       };
     };

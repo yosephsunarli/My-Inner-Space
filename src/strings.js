@@ -125,10 +125,6 @@ export const S = {
   'tl.time': ['Jam', 'Time'],
   'tl.edit': ['Ubah jam', 'Change the time'],
   'tl.remove': ['Hapus momen', 'Delete moment'],
-  'tl.removeQ': ['Hapus momen ini?', 'Delete this moment?'],
-  'tl.removeMsg': ['Jam, tulisan, dan foto di momen ini ikut kehapus.', 'Its time, words and photos go with it.'],
-  'tl.photo': ['Foto', 'Photo'],
-  'tl.more': ['Momen baru', 'New moment'],
   'tl.noPhoto': ['Hapus foto', 'Remove photo'],
   'tl.ph': ['Lagi ngapain?', 'What is happening?'],
 
