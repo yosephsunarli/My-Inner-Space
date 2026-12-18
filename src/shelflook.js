@@ -28,17 +28,15 @@ const WOODS = {
   ek: { frame: '#d3ab7a', edge: '#b0865a', back: '#b58b5e', back2: '#a97f53', top: '#e8c99c', front: '#c69a68' },
   walnut: { frame: '#5d3f2d', edge: '#3f291c', back: '#3f2a1e', back2: '#362318', top: '#7d5942', front: '#553827' },
   mahoni: { frame: '#8c402d', edge: '#64291c', back: '#5c271b', back2: '#4f2016', top: '#ad5c43', front: '#7c3726' },
-  putih: { kind: 'paint', ...painted('#f1eadf') },
-  sage: { kind: 'paint', ...painted('#9db08f') },
-  pink: { kind: 'paint', ...painted('#dfaea6') },
-  dongker: { kind: 'paint', ...painted('#3d4d6b') },
   rotan: { kind: 'rattan', frame: '#bf9059', edge: '#946b3a', back: '#ecd8b0', back2: '#d6b47f', top: '#dcb67f', front: '#b28349' },
   besi: { kind: 'metal', frame: '#33343a', edge: '#1f2024', back: '#ddd0bc', back2: '#33343a', top: '#bd8a58', front: '#92643b' },
   besiputih: { kind: 'metal', frame: '#f6f3ee', edge: '#c9c3b8', back: '#d8c8b2', back2: '#f6f3ee', top: '#ffffff', front: '#dfdad1' },
   emas: { kind: 'metal marble', frame: '#cfa658', edge: '#a67c33', back: '#eadbc6', back2: '#cfa658', top: '#ffffff', front: '#ece7e0' },
 };
 export const WOOD_IDS = Object.keys(WOODS);
-export const PAINT = 'cat'; // the user's own colour
+export const PAINT = 'cat'; // painted in look.color: one of these, or any other from the colour wheel
+export const PAINTS = ['#f1eadf', '#dfaea6', '#c06b86', '#c0643f', '#8f2f3a', '#d9c27a', '#b8862f', '#9db08f', '#3f6f6a', '#a9c4d8', '#5f8fae', '#3d4d6b', '#8b6fa8'];
+const NAMED = { putih: '#f1eadf', sage: '#9db08f', pink: '#dfaea6', dongker: '#3d4d6b' }; // v1.1.0 saved these as materials
 export const isHex = (s) => /^#[0-9a-f]{6}$/i.test(s || '');
 
 // paints an element (the bookcase, a swatch) with a material
@@ -298,7 +296,8 @@ export const readyOrnament = (row) => (row === 'lt' ? 'foto' : row[0] === 'b' ? 
 
 export function shelfLook() {
   const x = getItem('prefs', 'shelf') || {};
-  return { wood: x.wood || 'jati', color: x.color || '#c98f7a', decor: x.decor || {}, photos: x.photos || {} };
+  const named = NAMED[x.wood];
+  return { wood: named ? PAINT : x.wood || 'jati', color: named || x.color || PAINTS[0], decor: x.decor || {}, photos: x.photos || {} };
 }
 // what the user put on a shelf, or null when they never touched it
 export function chosenOrnaments(look, row) {

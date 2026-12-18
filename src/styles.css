@@ -1132,7 +1132,7 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 .spine.add .ic { width: 18px; height: 18px; flex: none; }
 .spine.add .sp-name { font-size: calc(1rem * (0.3 + 0.7 * var(--k, 1))); }
 /* ornaments (drawn in shelflook.js); a trailing plant or a cat's tail may hang over the edge */
-.decor { display: flex; align-items: flex-end; gap: 8px; flex: none; margin-left: auto; padding: 0 4px; position: relative; z-index: 2; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.28)); }
+.decor { display: flex; align-items: flex-end; gap: 8px; flex: none; margin-left: auto; padding: 0 4px; position: relative; z-index: 2; pointer-events: none; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.28)); }
 .orn { display: block; flex: none; overflow: visible; }
 .hang { position: absolute; inset: 0 0 auto; height: 48px; background-repeat: repeat-x; background-position: 50% 0; pointer-events: none; }
 .hang i { position: absolute; inset: 0; background: inherit; }
@@ -1156,13 +1156,12 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 .deco-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
 .deco-head .seg { flex: 1; }
 .deco-head .btn { min-height: 44px; padding: 0 18px; }
-.deco-body { max-height: min(34dvh, 290px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px calc(14px + var(--safe-b)); }
+.deco-body { max-height: min(38dvh, 320px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px calc(14px + var(--safe-b)); }
 .deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
-.deco-grid.woods { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 10px 8px; padding-top: 4px; }
+.deco-grid.woods { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; padding-top: 4px; }
 .wd-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; }
 .wd-tile small { font-size: 0.68rem; font-weight: 700; color: var(--ink-2); text-align: center; line-height: 1.1; }
 .wd-tile.on small { color: var(--ink); }
-.wd-tile input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .wd-sw {
   position: relative; display: block; width: 100%; height: 48px; border-radius: 7px; overflow: hidden; border: 5px solid var(--wood);
   background: var(--grain-v), var(--backing), var(--back); background-origin: border-box; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
@@ -1171,10 +1170,11 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 .wd-sw.wd-metal { border-width: 3px; }
 .wd-sw.wd-metal i { border-bottom: 2px solid var(--wood); }
 .wd-tile.on .wd-sw { outline: 3px solid var(--accent); outline-offset: 2px; }
-.wd-tile.own .wd-sw::after {
-  content: ''; position: absolute; right: 3px; bottom: 3px; width: 13px; height: 13px; border-radius: 50%;
-  background: conic-gradient(#e2685a, #e8b84a, #7fb069, #5aa3c8, #8a6fc0, #d86fa0, #e2685a); box-shadow: 0 0 0 1.5px #fff;
-}
+.deco-body .field { margin-top: 0; }
+.deco-body .field + .field { margin-top: 10px; }
+.deco-body .colors { gap: 9px 10px; padding: 5px; }
+.deco-body .color { width: 33px; height: 33px; }
+.deco-body .color:not(.on) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 .orn-tile {
   position: relative; display: flex; align-items: flex-end; justify-content: center; height: 70px; padding: 0 2px 8px; border-radius: 12px; overflow: hidden;
   background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
@@ -1183,6 +1183,11 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 .orn-tile.text { flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 2px; color: var(--ink-2); }
 .orn-tile.text small { font-size: 0.66rem; font-weight: 800; line-height: 1.1; }
 .orn-tile .orn { max-height: 58px; }
+.orn-no {
+  position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); font-size: 0.74rem; font-weight: 900; line-height: 1; box-shadow: 0 0 0 2px var(--surface);
+}
+.orn-no .ic { width: 13px; height: 13px; stroke-width: 3; }
 .orn-tile.hanging .hang { top: 8px; }
 .shelf-view.decorating .spine { pointer-events: none; }
 .shelf-view.picking .shelf-row { cursor: pointer; }
@@ -1192,6 +1197,7 @@ dialog.sheet::backdrop { background: rgba(30, 20, 10, 0.4); }
 @media (min-width: 900px) and (min-height: 560px) {
   .deco-panel { --pw: min(720px, calc(100% - var(--side) - 40px)); left: calc(50% + var(--side) / 2 - var(--pw) / 2); right: auto; width: var(--pw); max-width: none; }
   .deco-body { max-height: 240px; }
+  .deco-grid.woods { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 /* ================= cover stage (3D book) ================= */

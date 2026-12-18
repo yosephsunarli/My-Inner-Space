@@ -157,7 +157,7 @@ export function renderShelf(root, app) {
       const standing = items.filter((x) => !isHanging(x));
       return {
         hanging: items.filter(isHanging).map((x) => ornamentHtml(x, look)).join(''), // behind the books
-        standing: standing.length ? `<button class="decor" data-act="deco" aria-label="${esc(t('deco.title'))}">${standing.map((x) => ornamentHtml(x, look, k)).join('')}</button>` : '',
+        standing: standing.length ? `<span class="decor" aria-hidden="true">${standing.map((x) => ornamentHtml(x, look, k)).join('')}</span>` : '',
       };
     };
     const shelf = (row, key, cls = '') => {
@@ -360,11 +360,10 @@ export function renderShelf(root, app) {
   }
 
   // ---------------- decorating: the panel at the bottom, the bookcase live above it ----------------
-  function openDeco(row) {
+  function openDeco() {
     deco = decoPanel({
       app,
       view,
-      row,
       shelf: (key) => shelves[key],
       rowEl: (key) => inner.querySelector(`[data-row="${key}"]`),
       onClose: () => (deco = null),
@@ -375,7 +374,7 @@ export function renderShelf(root, app) {
   view.addEventListener('click', async (e) => {
     const row = e.target.closest('.shelf-row')?.dataset.row;
     if (deco) return row && deco.select(row); // decorating: a tap picks the shelf, the books stay shut
-    if (e.target.closest('[data-act=deco]')) return openDeco(row);
+    if (e.target.closest('[data-act=deco]')) return openDeco();
     const sp = e.target.closest('[data-book]');
     if (sp) return openStage(sp.dataset.book, sp);
     const ch = e.target.closest('[data-chapter]');
