@@ -518,12 +518,27 @@ html.is-locked .shell { visibility: hidden; }
 .pic.ProseMirror-selectednode .pic-x { display: grid; }
 
 /* timeline: the time on the left, what happened on the right */
-.ProseMirror .moment { display: grid; grid-template-columns: 3em minmax(0, 1fr); column-gap: 10px; margin-bottom: var(--lh); }
+.ProseMirror .moment { position: relative; display: grid; grid-template-columns: 3em minmax(0, 1fr); column-gap: 10px; }
+.ProseMirror-focused .moment.on::before {
+  content: ''; position: absolute; inset: -2px -10px 2px; border-radius: 12px; pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.ProseMirror-focused .moment.on .m-time { color: var(--accent); font-weight: 800; }
+.m-acts { position: relative; grid-column: 1 / -1; height: var(--lh); display: flex; align-items: center; justify-content: flex-end; gap: 6px; user-select: none; -webkit-user-select: none; }
+.m-acts button {
+  position: relative; display: none; align-items: center; gap: 5px; height: 25px; padding: 0 10px 0 8px; border-radius: 13px; white-space: nowrap;
+  font: 800 0.76rem/1 var(--f-ui); color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--pb));
+}
+.m-acts button::before { content: ''; position: absolute; inset: -5px 0 -8px; }
+.m-acts .ic { width: 14px; height: 14px; }
+.m-acts .m-del { padding: 0 4px 0 8px; color: color-mix(in srgb, var(--pi) 60%, transparent); background: none; }
+.ProseMirror-focused .moment.on .m-acts button { display: inline-flex; }
+.ProseMirror-focused .moment.on .pic-x { display: grid; }
 .m-time {
   position: relative; align-self: start; justify-self: start; height: var(--lh); padding: 0; text-align: left; white-space: nowrap; user-select: none; -webkit-user-select: none;
   font: 600 0.92em/var(--lh) var(--f-ui); font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--pi) 64%, transparent);
 }
-.m-time::before { content: ''; position: absolute; inset: -8px -6px; }
+.m-time::before { content: ''; position: absolute; inset: 0 -6px; }
 .m-body { position: relative; min-width: 0; }
 .moment.blank .m-body::before { content: attr(data-ph); position: absolute; left: 0; top: 0; color: color-mix(in srgb, var(--pi) 45%, transparent); pointer-events: none; }
 .ProseMirror .moment .pic { width: fit-content; max-width: min(88%, 360px); margin: 6px 0 8px; }

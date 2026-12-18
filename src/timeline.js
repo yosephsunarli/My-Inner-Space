@@ -4,10 +4,12 @@
 // app versions from before v1.2 know quotes, so they still show the page. A block they don't know would
 // make the page look empty to them, and they delete an empty page when it is closed.
 import { Node } from '@tiptap/core';
-import { Selection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, Selection, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { t } from './i18n.js';
 import { esc } from './util.js';
-import { icon, openSheet } from './ui.js';
+import { icon, openSheet, confirmSheet } from './ui.js';
+import { pickFile } from './image.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isTime = (s) => typeof s === 'string' && TIME_RE.test(s);
@@ -109,6 +111,7 @@ export function addPhoto(editor, src) {
   if (!tr.doc.nodeAt(end)?.isTextblock) tr.insert(end, schema.nodes.paragraph.create());
   tr.setSelection(TextSelection.create(tr.doc, end + 1));
   editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus(); // back from the photo picker
   return true;
 }
 
@@ -170,9 +173,10 @@ export const MomentNode = Node.create({
   name: 'moment',
   content: 'block+',
   defining: true,
-  isolating: true,
+  // not "isolating": that would let the cursor stand between two moments, where nobody can see it
   selectable: false,
   priority: 200, // its Enter and Backspace come before the general ones
+  addOptions: () => ({ onPhoto: null }),
   addStorage: () => ({ touched: false }),
   onFocus() {
     this.storage.touched = true;
@@ -188,22 +192,14 @@ export const MomentNode = Node.create({
   },
   addKeyboardShortcuts() {
     return {
-      // Enter on an empty last line leaves the timeline, the way it leaves a list
+      // Enter is always a new line in the same moment, also on an empty one (the general Enter would
+      // lift an empty line out of the moment, or cut the moment in two)
       Enter: ({ editor }) => {
-        const { state, view } = editor;
-        const { $from, empty } = state.selection;
-        const here = momentAt(state);
-        if (!here || !empty || $from.depth !== 2 || !isBlank($from.parent) || $from.index(1) !== here.node.childCount - 1) return false;
-        const { tr, schema } = state;
-        const whole = here.node.childCount === 1;
-        const from = whole ? here.pos : $from.before(2);
-        tr.delete(from, whole ? here.pos + here.node.nodeSize : $from.after(2));
-        const after = whole ? here.pos : tr.mapping.map(here.pos + here.node.nodeSize);
-        if (!isBlank(tr.doc.nodeAt(after))) tr.insert(after, schema.nodes.paragraph.create());
-        tr.setSelection(TextSelection.create(tr.doc, after + 1));
-        view.dispatch(tr.scrollIntoView());
-        return true;
+        const { $from, empty } = editor.state.selection;
+        return !!momentAt(editor.state) && empty && $from.depth === 2 && isBlank($from.parent) && editor.commands.splitBlock();
       },
+      // Backspace only takes away what is right before the cursor. The time stays as long as there is
+      // something beside it, and a photo is picked first, so it never goes without warning.
       Backspace: ({ editor }) => {
         const { state, view } = editor;
         const { $from, empty } = state.selection;
@@ -211,20 +207,25 @@ export const MomentNode = Node.create({
         const { tr } = state;
         const here = momentAt(state);
         if (here) {
-          if ($from.depth !== 2 || $from.index(1) !== 0) return false;
-          if (blankMoment(here.node)) dropMoment(state, tr, here.pos, here.node);
-          else {
-            // at the very start: the time goes, the words stay
-            tr.replaceWith(here.pos, here.pos + here.node.nodeSize, here.node.content);
-            tr.setSelection(TextSelection.create(tr.doc, here.pos + 1));
-          }
+          if ($from.depth !== 2) return false;
+          const i = $from.index(1);
+          if (i > 0) {
+            const above = here.node.child(i - 1);
+            if (!above.isAtom) return false;
+            tr.setSelection(NodeSelection.create(state.doc, $from.before(2) - above.nodeSize));
+          } else if (blankMoment(here.node)) dropMoment(state, tr, here.pos, here.node);
+          else return true;
         } else {
-          // a line under the timeline goes into the moment above it
+          // the line under a timeline: an empty one goes, words move into the moment above
           const i = $from.index(0);
-          if ($from.depth !== 1 || i === 0 || isBlank($from.parent) || !isMoment(state.doc.child(i - 1))) return false;
+          if ($from.depth !== 1 || i === 0 || !isMoment(state.doc.child(i - 1))) return false;
           const at = $from.before(1);
-          tr.delete(at, $from.after(1)).insert(at - 1, $from.parent);
-          tr.setSelection(TextSelection.create(tr.doc, at));
+          tr.delete(at, $from.after(1));
+          if (isBlank($from.parent)) tr.setSelection(Selection.near(tr.doc.resolve(at - 1), -1));
+          else {
+            tr.insert(at - 1, $from.parent);
+            tr.setSelection(TextSelection.create(tr.doc, at));
+          }
         }
         view.dispatch(tr.scrollIntoView());
         return true;
@@ -237,7 +238,21 @@ export const MomentNode = Node.create({
       },
     };
   },
+  // the moment being written stands out from the others
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          decorations: (state) => {
+            const here = momentAt(state);
+            return here && DecorationSet.create(state.doc, [Decoration.node(here.pos, here.pos + here.node.nodeSize, { class: 'on' })]);
+          },
+        },
+      }),
+    ];
+  },
   addNodeView() {
+    const { onPhoto } = this.options;
     return ({ node, getPos, editor }) => {
       const dom = document.createElement('div');
       dom.className = 'moment';
@@ -248,7 +263,12 @@ export const MomentNode = Node.create({
       const body = document.createElement('div');
       body.className = 'm-body';
       body.dataset.ph = t('tl.ph');
-      dom.append(time, body);
+      // the empty line under a moment; its buttons show while the moment is being written
+      const acts = document.createElement('div');
+      acts.className = 'm-acts';
+      acts.contentEditable = 'false';
+      acts.innerHTML = `<button type="button" data-m="photo">${icon('image')}${esc(t('tl.photo'))}</button><button type="button" data-m="more">${icon('plus')}${esc(t('tl.more'))}</button><button type="button" class="m-del" data-m="del" aria-label="${esc(t('tl.remove'))}">${icon('trash')}</button>`;
+      dom.append(time, body, acts);
       let cur = node;
       const paint = () => {
         dom.classList.toggle('blank', blankMoment(cur));
@@ -256,12 +276,24 @@ export const MomentNode = Node.create({
         time.setAttribute('aria-label', `${t('tl.edit')}: ${label(cur.attrs.time)}`);
       };
       paint();
-      time.addEventListener('click', () =>
-        timeSheet(cur.attrs.time, {
-          onSet: (v) => setTime(editor, getPos(), v),
-          onRemove: () => editor.view.dispatch(dropMoment(editor.state, editor.state.tr, getPos(), cur)),
-        }),
-      );
+      const remove = () => editor.view.dispatch(dropMoment(editor.state, editor.state.tr, getPos(), cur));
+      time.addEventListener('click', () => timeSheet(cur.attrs.time, { onSet: (v) => setTime(editor, getPos(), v), onRemove: remove }));
+      // a tap beside or under the words puts the cursor at the end of this moment
+      const beside = (e) => e.target === dom || e.target === acts;
+      dom.addEventListener('mousedown', (e) => {
+        if (acts.contains(e.target)) e.preventDefault(); // the keyboard stays open
+        if (!beside(e)) return;
+        e.preventDefault();
+        const { state, view } = editor;
+        view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(getPos() + cur.nodeSize - 1), -1)));
+        view.focus();
+      });
+      acts.addEventListener('click', async (e) => {
+        const a = e.target.closest('[data-m]')?.dataset.m;
+        if (a === 'more') addMoment(editor);
+        if (a === 'photo') pickFile().then((file) => file && onPhoto?.([file]));
+        if (a === 'del' && (blankMoment(cur) || (await confirmSheet({ title: t('tl.removeQ'), message: t('tl.removeMsg'), ok: t('common.delete'), danger: true })))) remove();
+      });
       return {
         dom,
         contentDOM: body,
@@ -271,7 +303,7 @@ export const MomentNode = Node.create({
           paint();
           return true;
         },
-        stopEvent: (e) => time.contains(e.target),
+        stopEvent: (e) => time.contains(e.target) || acts.contains(e.target) || (e.type === 'mousedown' && beside(e)),
         ignoreMutation: (m) => m.type !== 'selection' && (m.target === body ? m.type === 'attributes' : !body.contains(m.target)),
       };
     };

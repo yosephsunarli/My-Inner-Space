@@ -77,7 +77,7 @@ export function createEditor(el, { content, placeholder, onUpdate, onImageFiles 
         link: { openOnClick: false, autolink: true, linkOnPaste: true },
       }),
       PageDoc,
-      MomentNode,
+      MomentNode.configure({ onPhoto: onImageFiles }),
       Image.extend({ addNodeView: () => photoView }).configure({ allowBase64: true }),
       Highlight,
       TaskList,
